@@ -189,12 +189,75 @@ const demandasSupabase = {
 
   /**
    * Atualiza o status de uma demanda (Painel da Secretaria / Administração)
+   * Usa GET + POST (upsert) para evitar bloqueios de CORS/proxy com HTTP PATCH
    */
-  async atualizarStatus(id, novoStatus, observacoesAdmin = "") {
+  async atualizarStatus(id, novoStatus, observacoesAdmin = null) {
+    if (!id) return false;
+
+    const supUrl = window.SUPABASE_URL || "https://ctjntgierhsjxuwkiyzz.supabase.co";
+    const supKey = window.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN0am50Z2llcmhzanh1d2tpeXp6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwNDA3NzQsImV4cCI6MjA4NDYxNjc3NH0.NnEUMEQkhJXV2816-h2k1ElhjmkSWJ-mYfnu_hs8CL8";
+    let atualizado = false;
+
+    // 1. Tenta REST direto via GET + POST upsert (livre de HTTP PATCH)
+    try {
+      const respGet = await fetch(`${supUrl}/rest/v1/${this.TABELA}?id=eq.${encodeURIComponent(id)}&limit=1`, {
+        headers: {
+          'apikey': supKey,
+          'Authorization': `Bearer ${supKey}`
+        }
+      });
+
+      if (respGet.ok) {
+        const reg = await respGet.json();
+        if (Array.isArray(reg) && reg.length > 0) {
+          const atualizadoObj = {
+            ...reg[0],
+            status: novoStatus,
+            updated_at: new Date().toISOString()
+          };
+          if (observacoesAdmin !== null && observacoesAdmin !== undefined) {
+            atualizadoObj.observacoes_admin = observacoesAdmin;
+          }
+
+          const respPost = await fetch(`${supUrl}/rest/v1/${this.TABELA}?on_conflict=id`, {
+            method: 'POST',
+            headers: {
+              'apikey': supKey,
+              'Authorization': `Bearer ${supKey}`,
+              'Content-Type': 'application/json',
+              'Prefer': 'resolution=merge-duplicates,return=representation'
+            },
+            body: JSON.stringify([atualizadoObj])
+          });
+
+          if (respPost.ok) {
+            const txt = await respPost.text();
+            if (!txt) {
+              atualizado = true;
+            } else {
+              const resJson = JSON.parse(txt);
+              if (Array.isArray(resJson) && resJson.length > 0 && resJson[0].status === novoStatus) {
+                atualizado = true;
+              }
+            }
+          } else {
+            const errTxt = await respPost.text().catch(() => "");
+            console.warn("POST upsert em atualizarStatus retornou status:", respPost.status, errTxt);
+          }
+        }
+      } else {
+        console.warn("GET em atualizarStatus retornou status:", respGet.status);
+      }
+    } catch (e) {
+      console.warn("Falha no REST direto em atualizarStatus:", e);
+    }
+
+    if (atualizado) return true;
+
+    // 2. Fallback via SDK SupabaseClient (GET + upsert, sem PATCH)
     if (!window.supabaseClient) return false;
 
     try {
-      // 1. Tenta obter o registro existente e fazer upsert (POST) livre de CORS PATCH
       const { data: reg, error: errGet } = await window.supabaseClient
         .from(this.TABELA)
         .select("*")
@@ -202,41 +265,28 @@ const demandasSupabase = {
         .limit(1);
 
       if (!errGet && reg && reg.length > 0) {
-        const atualizado = {
+        const atualizadoObj = {
           ...reg[0],
           status: novoStatus,
           updated_at: new Date().toISOString()
         };
         if (observacoesAdmin !== null && observacoesAdmin !== undefined) {
-          atualizado.observacoes_admin = observacoesAdmin;
+          atualizadoObj.observacoes_admin = observacoesAdmin;
         }
 
-        const { error: errUpsert } = await window.supabaseClient
+        const { data: upserted, error: errUpsert } = await window.supabaseClient
           .from(this.TABELA)
-          .upsert([atualizado]);
+          .upsert([atualizadoObj], { onConflict: "id" })
+          .select();
 
-        if (!errUpsert) return true;
+        if (!errUpsert && Array.isArray(upserted) && upserted.length > 0) {
+          return true;
+        }
+        if (errUpsert) {
+          console.error("Erro no upsert de status via SDK:", errUpsert);
+        }
       }
-
-      // 2. Fallback via update
-      const updatePayload = {
-        status: novoStatus,
-        updated_at: new Date().toISOString()
-      };
-      if (observacoesAdmin !== null && observacoesAdmin !== undefined) {
-        updatePayload.observacoes_admin = observacoesAdmin;
-      }
-
-      const { error } = await window.supabaseClient
-        .from(this.TABELA)
-        .update(updatePayload)
-        .eq("id", id);
-
-      if (error) {
-        console.error("Erro ao atualizar status:", error);
-        return false;
-      }
-      return true;
+      return false;
     } catch (err) {
       console.error("Erro ao atualizar status da demanda:", err);
       return false;

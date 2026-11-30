@@ -966,58 +966,118 @@ const authService = {
   },
 
   async alternarAdminUsuario(userId, novoStatusAdmin) {
-    if (!userId) return;
+    if (!userId) return false;
 
     const supUrl = window.SUPABASE_URL || "https://ctjntgierhsjxuwkiyzz.supabase.co";
     const supKey = window.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN0am50Z2llcmhzanh1d2tpeXp6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwNDA3NzQsImV4cCI6MjA4NDYxNjc3NH0.NnEUMEQkhJXV2816-h2k1ElhjmkSWJ-mYfnu_hs8CL8";
+    const statusDesejado = Boolean(novoStatusAdmin);
+    let atualizadoNoSupabase = false;
 
-    // 1. Tenta REST direto via PATCH
+    // 1. REST direto via GET + POST (upsert), evitando bloqueios de CORS/proxy ao método HTTP PATCH
     try {
       const campoBusca = String(userId).includes("@") ? "email" : "id";
-      const respPatch = await fetch(`${supUrl}/rest/v1/secretaria_usuarios?${campoBusca}=eq.${encodeURIComponent(userId)}`, {
-        method: 'PATCH',
+      const respGet = await fetch(`${supUrl}/rest/v1/secretaria_usuarios?${campoBusca}=eq.${encodeURIComponent(userId)}&limit=1`, {
         headers: {
           'apikey': supKey,
-          'Authorization': `Bearer ${supKey}`,
-          'Content-Type': 'application/json',
-          'Prefer': 'return=minimal'
-        },
-        body: JSON.stringify({ is_admin: novoStatusAdmin, updated_at: new Date().toISOString() })
+          'Authorization': `Bearer ${supKey}`
+        }
       });
-      if (!respPatch.ok) {
-        console.warn("PATCH retornou status:", respPatch.status);
+
+      if (respGet.ok) {
+        const users = await respGet.json();
+        if (Array.isArray(users) && users.length > 0) {
+          const userAtual = {
+            ...users[0],
+            is_admin: statusDesejado,
+            updated_at: new Date().toISOString()
+          };
+          const respPost = await fetch(`${supUrl}/rest/v1/secretaria_usuarios?on_conflict=id`, {
+            method: 'POST',
+            headers: {
+              'apikey': supKey,
+              'Authorization': `Bearer ${supKey}`,
+              'Content-Type': 'application/json',
+              'Prefer': 'resolution=merge-duplicates,return=representation'
+            },
+            body: JSON.stringify([userAtual])
+          });
+
+          if (respPost.ok) {
+            const txt = await respPost.text();
+            if (!txt) {
+              atualizadoNoSupabase = true;
+            } else {
+              const resData = JSON.parse(txt);
+              if (Array.isArray(resData) && resData.length > 0 && Boolean(resData[0].is_admin) === statusDesejado) {
+                atualizadoNoSupabase = true;
+              }
+            }
+          } else {
+            const errTxt = await respPost.text().catch(() => "");
+            console.warn("POST upsert em alternarAdminUsuario retornou status:", respPost.status, errTxt);
+          }
+        }
+      } else {
+        const errGet = await respGet.text().catch(() => "");
+        console.warn("GET em alternarAdminUsuario retornou status:", respGet.status, errGet);
       }
     } catch (e) {
-      console.warn("Falha no PATCH direto:", e);
+      console.warn("Falha no REST direto em alternarAdminUsuario:", e);
     }
 
-    // 2. Fallback via SDK Supabase
-    if (window.supabaseClient) {
+    // 2. Fallback via SDK Supabase (GET + upsert, sem PATCH)
+    if (!atualizadoNoSupabase && window.supabaseClient) {
       try {
-        let query = window.supabaseClient.from("secretaria_usuarios").update({ is_admin: novoStatusAdmin, updated_at: new Date().toISOString() });
+        let queryBusca = window.supabaseClient.from("secretaria_usuarios").select("*");
         if (String(userId).includes("@")) {
-          query = query.eq("email", userId);
+          queryBusca = queryBusca.eq("email", userId);
         } else {
-          query = query.eq("id", userId);
+          queryBusca = queryBusca.eq("id", userId);
         }
-        await query;
+
+        const { data: users, error: errBusca } = await queryBusca.limit(1);
+        if (!errBusca && Array.isArray(users) && users.length > 0) {
+          const userAtual = {
+            ...users[0],
+            is_admin: statusDesejado,
+            updated_at: new Date().toISOString()
+          };
+          const { data: upserted, error: errUpsert } = await window.supabaseClient
+            .from("secretaria_usuarios")
+            .upsert([userAtual], { onConflict: "id" })
+            .select();
+
+          if (!errUpsert && Array.isArray(upserted) && upserted.length > 0 && Boolean(upserted[0].is_admin) === statusDesejado) {
+            atualizadoNoSupabase = true;
+          } else if (errUpsert) {
+            console.warn("Erro no upsert via SDK em alternarAdminUsuario:", errUpsert);
+          }
+        }
       } catch (e) {
-        console.error("Exceção no update via SDK:", e);
+        console.error("Exceção no upsert via SDK:", e);
       }
     }
 
-    // 3. Atualiza contingência local
+    if (!atualizadoNoSupabase) {
+      if (typeof mostrarToast === "function") {
+        mostrarToast("Não foi possível atualizar a permissão de Administrador no servidor. Verifique sua conexão e tente novamente.", "error");
+      }
+      return false;
+    }
+
+    // 3. Atualiza contingência local apenas após confirmação no servidor
     const locais = this._obterUsuariosLocais();
     locais.forEach(u => {
       if (u.id === userId || u.email === userId || (String(userId).includes("@") && u.email && u.email.toLowerCase() === String(userId).toLowerCase())) {
-        u.is_admin = novoStatusAdmin;
+        u.is_admin = statusDesejado;
       }
     });
     this._salvarUsuariosLocais(locais);
 
     if (typeof mostrarToast === "function") {
-      mostrarToast(novoStatusAdmin ? "✓ Usuário agora é Administrador do sistema!" : "✓ Privilégio de Administrador removido.", "success");
+      mostrarToast(statusDesejado ? "✓ Usuário agora é Administrador do sistema!" : "✓ Privilégio de Administrador removido.", "success");
     }
+    return true;
   },
 
   async executarAlternarAdmin(id, novoStatusAdmin, nome) {

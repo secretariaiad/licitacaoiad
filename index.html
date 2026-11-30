@@ -12,9 +12,9 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Supabase SDK e Autenticação (100% integrado à Secretaria Virtual e PIT-RIT) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js?v=20261125_01"></script>
-  <script src="auth.js?v=20261125_01"></script>
-  <script src="demandas-supabase.js?v=20261125_01"></script>
+  <script src="supabase-config.js?v=20261130_01"></script>
+  <script src="auth.js?v=20261130_01"></script>
+  <script src="demandas-supabase.js?v=20261130_01"></script>
   <!-- Base de Itens Ativos (Carregamento nativo 100% compativel com file:// e GitHub Pages) -->
   <script src="itens_catalogo.js"></script>
 
@@ -1728,10 +1728,10 @@
             <button type="button" class="btn btn-outline" onclick="limparFormularioComConfirmacao()">
               <i data-lucide="rotate-ccw" style="width: 16px; height: 16px;"></i> Limpar Tudo
             </button>
-            <button type="submit" class="btn btn-secondary btn-lg" style="background: #475569; color: white; border: none;">
+            <button type="submit" id="btnSalvarDemanda" class="btn btn-secondary btn-lg" style="background: #475569; color: white; border: none;">
               <i data-lucide="save" style="width: 18px; height: 18px;"></i> Salvar Demanda no Sistema
             </button>
-            <button type="button" class="btn btn-primary btn-lg" style="background: #059669; border-color: #059669;" onclick="enviarSolicitacaoAoSetorRequisitante()" title="Grava a demanda e abre o seu e-mail institucional para envio a suprimentos.iad@ufjf.br">
+            <button type="button" id="btnEnviarSuprimentos" class="btn btn-primary btn-lg" style="background: #059669; border-color: #059669;" onclick="enviarSolicitacaoAoSetorRequisitante()" title="Grava a demanda e abre o seu e-mail institucional para envio a suprimentos.iad@ufjf.br">
               <i data-lucide="mail-check" style="width: 18px; height: 18px;"></i> Enviar para Suprimentos por E-mail
             </button>
           </div>
@@ -1741,6 +1741,13 @@
 
     <!-- ABA HISTÓRICO DE DEMANDAS REGISTRADAS -->
     <section id="abaHistorico" style="display: none;">
+      <div id="bannerConfirmacaoEnvio" style="display: none; background: #ecfdf5; border: 1px solid #6ee7b7; border-left: 5px solid #059669; border-radius: 8px; padding: 1rem 1.25rem; margin-bottom: 1.25rem; color: #065f46; align-items: flex-start; justify-content: space-between; gap: 1rem; box-shadow: var(--shadow-sm);">
+        <div style="display: flex; align-items: flex-start; gap: 0.75rem;">
+          <i data-lucide="check-circle-2" style="width: 22px; height: 22px; color: #059669; flex-shrink: 0; margin-top: 2px;"></i>
+          <div id="textoBannerConfirmacaoEnvio" style="font-size: 0.9rem; line-height: 1.5;"></div>
+        </div>
+        <button type="button" onclick="fecharBannerConfirmacaoEnvio()" style="background: transparent; border: none; color: #065f46; cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0.15rem 0.4rem;" title="Fechar aviso">&times;</button>
+      </div>
       <div class="card">
         <div class="card-header">
           <h2><i data-lucide="archive" style="width: 20px; height: 20px;"></i> Solicitações de Compras Registradas no Sistema</h2>
@@ -1890,6 +1897,9 @@
     let timerAutoSave = null;
     let demandaEmEdicaoId = null; // ID da demanda que está sendo editada (se houver)
     let solicitacaoVisualizadaAtual = null; // Guarda o objeto aberto no modal
+    let salvandoDemandaEmAndamento = false;
+    let enviandoSolicitacaoEmAndamento = false;
+    const enviosPorIdEmAndamento = new Set();
 
     // CATÁLOGO LOCAL (100% Client-side para GitHub Pages)
     let catalogoEstatico = null;
@@ -2613,9 +2623,69 @@
       } catch (e) {}
     }
 
+    function setBotoesEnvioDesabilitados(desabilitado, textoBotaoEnviar = null) {
+      const btnSalvar = document.getElementById("btnSalvarDemanda");
+      const btnEnviar = document.getElementById("btnEnviarSuprimentos");
+      if (btnSalvar) {
+        if (!btnSalvar.dataset.origHtml) btnSalvar.dataset.origHtml = btnSalvar.innerHTML;
+        btnSalvar.disabled = desabilitado;
+        btnSalvar.style.opacity = desabilitado ? "0.65" : "";
+        btnSalvar.style.cursor = desabilitado ? "not-allowed" : "";
+        if (desabilitado && !textoBotaoEnviar) {
+          btnSalvar.innerHTML = `<i data-lucide="loader-2" style="width: 18px; height: 18px;"></i> Salvando...`;
+        } else if (!desabilitado) {
+          btnSalvar.innerHTML = btnSalvar.dataset.origHtml;
+        }
+      }
+      if (btnEnviar) {
+        if (!btnEnviar.dataset.origHtml) btnEnviar.dataset.origHtml = btnEnviar.innerHTML;
+        btnEnviar.disabled = desabilitado;
+        btnEnviar.style.opacity = desabilitado ? "0.65" : "";
+        btnEnviar.style.cursor = desabilitado ? "not-allowed" : "";
+        if (desabilitado && textoBotaoEnviar) {
+          btnEnviar.innerHTML = `<i data-lucide="loader-2" style="width: 18px; height: 18px;"></i> ${escapeHtml(textoBotaoEnviar)}`;
+        } else if (!desabilitado) {
+          btnEnviar.innerHTML = btnEnviar.dataset.origHtml;
+        }
+      }
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+    }
+
+    function fecharBannerConfirmacaoEnvio() {
+      const banner = document.getElementById("bannerConfirmacaoEnvio");
+      if (banner) banner.style.display = "none";
+    }
+
+    function exibirBannerConfirmacaoEnvio(idDemanda, usouResumo = false) {
+      const banner = document.getElementById("bannerConfirmacaoEnvio");
+      const textoEl = document.getElementById("textoBannerConfirmacaoEnvio");
+      if (!banner || !textoEl) return;
+
+      const idFmt = idDemanda ? `#${idDemanda}` : "";
+      let extraResumo = "";
+      if (usouResumo) {
+        extraResumo = `<br><span style="font-size: 0.84rem; color: #047857;">Como esta solicitação possui muitos itens, a janela do Gmail foi aberta com um resumo para evitar erro de limite de URL; o texto completo foi copiado para a sua área de transferência (Ctrl+V), caso queira colar no corpo do e-mail.</span>`;
+      }
+
+      textoEl.innerHTML = `<strong>Demanda ${escapeHtml(idFmt)} registrada e enviada com sucesso!</strong><br>` +
+        `Sua solicitação já foi salva no sistema e encaminhada para <strong>suprimentos.iad@ufjf.br</strong>. <strong>Não é necessário reenviar.</strong>` +
+        extraResumo;
+
+      banner.style.display = "flex";
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+    }
+
     // SALVAR DEMANDA (Persistência no navegador e API se disponível)
-    async function salvarDemanda(e) {
+    async function salvarDemanda(e, opts = {}) {
       if (e) e.preventDefault();
+
+      if (salvandoDemandaEmAndamento) {
+        return { sucesso: false, emAndamento: true };
+      }
 
       const nome = (document.getElementById("nomeSolicitante").value || "").trim();
       const setor = (document.getElementById("setorSolicitante").value || "").trim();
@@ -2627,86 +2697,92 @@
       if (!nome || !setor || !siape || !email || !justificativaGeral) {
         mostrarToast("Preencha todos os campos obrigatórios, incluindo a Justificativa Geral!", "error");
         if (!justificativaGeral) document.getElementById("justificativaGeral").focus();
-        return;
+        return { sucesso: false };
       }
 
       if (itensDaDemanda.length === 0) {
         mostrarToast("Adicione pelo menos 1 material à cesta antes de salvar!", "error");
         document.getElementById("campoBuscaMaterial").focus();
-        return;
+        return { sucesso: false };
       }
 
-      const totalDemanda = itensDaDemanda.reduce((acc, it) => acc + (it.quantidade * it.valor_unitario), 0);
-
-      const dados = {
-        solicitante: {
-          nome: nome,
-          setor: setor,
-          siape: siape,
-          email: email,
-          categoria: categoria,
-          justificativa: justificativaGeral,
-          estimativa_total: totalDemanda
-        },
-        itens: itensDaDemanda.map(it => ({
-          id_item: it.id_item,
-          codigo: it.codigo,
-          descricao: it.descricao,
-          elemento: it.elemento,
-          desc_elemento: it.desc_elemento,
-          subelemento: it.subelemento,
-          desc_subelemento: it.desc_subelemento,
-          unidade: it.unidade,
-          quantidade: it.quantidade,
-          valor_unitario: it.valor_unitario,
-          prioridade: it.prioridade || 'Média',
-          links: it.links || '',
-          justificativa: it.justificativa,
-          observacoes: it.especificacoes
-        }))
-      };
-
-      // 1. Tentar salvar no Supabase (em nuvem com persistência real)
-      let salvouSupabase = false;
-      let idGerado = null;
-      const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
-      if (svcDemandas) {
-        try {
-          const resSup = await svcDemandas.salvarDemanda(dados, demandaEmEdicaoId);
-          if (resSup && resSup.sucesso) {
-            salvouSupabase = true;
-            idGerado = resSup.id;
-          }
-        } catch (errSup) {
-          console.warn("Aviso ao salvar no Supabase:", errSup);
-        }
+      const gerenciarLockExterno = Boolean(opts && opts.gerenciarLockExterno);
+      salvandoDemandaEmAndamento = true;
+      if (!gerenciarLockExterno) {
+        setBotoesEnvioDesabilitados(true);
       }
 
-      // 2. Tenta enviar para backend local se ativo
-      if (!modoEstatico && !salvouSupabase) {
-        try {
-          const resp = await fetch("/api/solicitacoes", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify(dados)
-          });
-
-          if (resp.ok) {
-            const res = await resp.json();
-            if (res.sucesso) {
-              idGerado = res.id;
-            }
-          }
-        } catch (err) {
-          modoEstatico = true;
-        }
-      }
-
-      // 3. Persistência Fallback e Cache no LocalStorage
       try {
+        const totalDemanda = itensDaDemanda.reduce((acc, it) => acc + (it.quantidade * it.valor_unitario), 0);
+
+        const dados = {
+          solicitante: {
+            nome: nome,
+            setor: setor,
+            siape: siape,
+            email: email,
+            categoria: categoria,
+            justificativa: justificativaGeral,
+            estimativa_total: totalDemanda
+          },
+          itens: itensDaDemanda.map(it => ({
+            id_item: it.id_item,
+            codigo: it.codigo,
+            descricao: it.descricao,
+            elemento: it.elemento,
+            desc_elemento: it.desc_elemento,
+            subelemento: it.subelemento,
+            desc_subelemento: it.desc_subelemento,
+            unidade: it.unidade,
+            quantidade: it.quantidade,
+            valor_unitario: it.valor_unitario,
+            prioridade: it.prioridade || 'Média',
+            links: it.links || '',
+            justificativa: it.justificativa,
+            observacoes: it.especificacoes
+          }))
+        };
+
+        // 1. Tentar salvar no Supabase (em nuvem com persistência real)
+        let salvouSupabase = false;
+        let idGerado = null;
+        const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+        if (svcDemandas) {
+          try {
+            const resSup = await svcDemandas.salvarDemanda(dados, demandaEmEdicaoId);
+            if (resSup && resSup.sucesso) {
+              salvouSupabase = true;
+              idGerado = resSup.id;
+            }
+          } catch (errSup) {
+            console.warn("Aviso ao salvar no Supabase:", errSup);
+          }
+        }
+
+        // 2. Tenta enviar para backend local se ativo
+        if (!modoEstatico && !salvouSupabase) {
+          try {
+            const resp = await fetch("/api/solicitacoes", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(dados)
+            });
+
+            if (resp.ok) {
+              const res = await resp.json();
+              if (res.sucesso) {
+                idGerado = res.id;
+              }
+            }
+          } catch (err) {
+            modoEstatico = true;
+          }
+        }
+
+        // 3. Persistência Fallback e Cache no LocalStorage
         const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
         const novoId = idGerado || (historicoLocal.length > 0 ? Math.max(...historicoLocal.map(s => Number(s.id) || 0)) + 1 : 1);
-        
+
         let registroId = novoId;
         const itensFormatados = dados.itens.map(it => ({
           ...it,
@@ -2752,13 +2828,13 @@
           historicoLocal.unshift(registro);
         }
         localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(historicoLocal));
-        
+
         // Limpar rascunho após salvar com sucesso
         removerRascunhoLocal();
 
         if (!salvouSupabase && modoEstatico) {
           mostrarToast(`Atenção: Não foi possível sincronizar com o Supabase. Demanda nº ${registroId} salva temporariamente apenas neste navegador!`, "warning");
-        } else {
+        } else if (!gerenciarLockExterno) {
           const msgSucesso = `Demanda nº ${registroId} ${demandaEmEdicaoId ? "atualizada" : "cadastrada"} no Supabase com sucesso! Todos os administradores têm acesso.`;
           mostrarToast(msgSucesso, "success");
         }
@@ -2766,9 +2842,17 @@
         limparFormulario();
         mostrarAba("historico");
         await carregarHistoricoSolicitacoes();
+
+        return { sucesso: true, id: registroId, salvouSupabase };
       } catch (err) {
         console.error(err);
         mostrarToast("Erro ao salvar solicitação: " + err.message, "error");
+        return { sucesso: false };
+      } finally {
+        salvandoDemandaEmAndamento = false;
+        if (!gerenciarLockExterno) {
+          setBotoesEnvioDesabilitados(false);
+        }
       }
     }
 
@@ -2876,7 +2960,88 @@
       return txt;
     }
 
+    function construirCorpoEmailResumoSeguro(dadosDemanda) {
+      const itens = Array.isArray(dadosDemanda?.itens) ? dadosDemanda.itens : [];
+      const idStr = dadosDemanda?.id ? ` #${dadosDemanda.id}` : '';
+      const totalFormatado = formatarMoeda(dadosDemanda?.totalGeral || 0);
+      return `SOLICITAÇÃO DE DEMANDA DE MATERIAIS${idStr} — IAD/UFJF\n\n` +
+        `• Solicitante: ${dadosDemanda?.nome || '-'}\n` +
+        `• Setor / Depto: ${dadosDemanda?.setor || '-'}\n` +
+        `• SIAPE: ${dadosDemanda?.siape || '-'}\n` +
+        `• E-mail: ${dadosDemanda?.email || '-'}\n` +
+        `• Categoria: ${dadosDemanda?.categoria || 'Consumo'}\n` +
+        `• Total de Itens: ${itens.length} item(ns)\n` +
+        `• Estimativa Total: ${totalFormatado}\n\n` +
+        `AVISO: Por conter ${itens.length} itens, o texto completo ultrapassa o limite de caracteres do link do Gmail. ` +
+        `Sua demanda JÁ FOI REGISTRADA NO SISTEMA${idStr} e encaminhada automaticamente para suprimentos.iad@ufjf.br. ` +
+        `O detalhamento completo também foi copiado para sua área de transferência (pressione Ctrl+V aqui se desejar colar a lista completa).`;
+    }
+
+    function montarUrlsEmailSeguro(destinatario, assunto, corpoTexto, dadosDemanda) {
+      const MAX_SAFE_GMAIL_URL_LEN = 1800;
+      const MAX_SAFE_MAILTO_URL_LEN = 1800;
+      const assuntoSeguro = String(assunto || "").length > 160 ? String(assunto).slice(0, 157) + "..." : String(assunto || "");
+
+      const montarGmailUrl = (body) =>
+        `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(destinatario)}&su=${encodeURIComponent(assuntoSeguro)}&body=${encodeURIComponent(body)}`;
+      const montarMailtoUrl = (body) =>
+        `mailto:${encodeURIComponent(destinatario)}?subject=${encodeURIComponent(assuntoSeguro)}&body=${encodeURIComponent(body)}`;
+
+      let corpoParaUrl = String(corpoTexto || "");
+      let usouResumo = false;
+
+      if (
+        montarGmailUrl(corpoParaUrl).length > MAX_SAFE_GMAIL_URL_LEN ||
+        montarMailtoUrl(corpoParaUrl).length > MAX_SAFE_MAILTO_URL_LEN
+      ) {
+        usouResumo = true;
+        corpoParaUrl = construirCorpoEmailResumoSeguro(dadosDemanda);
+        while (
+          corpoParaUrl.length > 0 &&
+          (montarGmailUrl(corpoParaUrl).length > MAX_SAFE_GMAIL_URL_LEN ||
+            montarMailtoUrl(corpoParaUrl).length > MAX_SAFE_MAILTO_URL_LEN)
+        ) {
+          corpoParaUrl = corpoParaUrl.slice(0, Math.max(0, corpoParaUrl.length - 40));
+        }
+      }
+
+      return {
+        gmailUrl: montarGmailUrl(corpoParaUrl),
+        mailtoUrl: montarMailtoUrl(corpoParaUrl),
+        usouResumo
+      };
+    }
+
+    function abrirEmailInstitucionalSeguro(destinatario, assunto, corpoTexto, dadosDemanda) {
+      if (typeof navigator !== "undefined" && navigator.clipboard && typeof navigator.clipboard.writeText === "function") {
+        navigator.clipboard.writeText(corpoTexto).catch(() => {});
+      }
+
+      const { gmailUrl, mailtoUrl, usouResumo } = montarUrlsEmailSeguro(destinatario, assunto, corpoTexto, dadosDemanda);
+
+      // Abre o Gmail Institucional UFJF em nova aba (permite que o demandante envie legitimamente de sua própria caixa)
+      const janelaGmail = window.open(gmailUrl, "_blank");
+
+      // Se o navegador bloquear o popup, dispara o mailto como contingência
+      if (!janelaGmail || janelaGmail.closed || typeof janelaGmail.closed === "undefined") {
+        let iframe = document.getElementById("hiddenMailFrame");
+        if (!iframe) {
+          iframe = document.createElement("iframe");
+          iframe.id = "hiddenMailFrame";
+          iframe.style.display = "none";
+          document.body.appendChild(iframe);
+        }
+        iframe.src = mailtoUrl;
+      }
+
+      return { usouResumo, gmailUrl, mailtoUrl };
+    }
+
     async function enviarSolicitacaoAoSetorRequisitante() {
+      if (enviandoSolicitacaoEmAndamento || salvandoDemandaEmAndamento) {
+        return;
+      }
+
       const nome = (document.getElementById("nomeSolicitante").value || "").trim();
       const setor = (document.getElementById("setorSolicitante").value || "").trim();
       const siape = (document.getElementById("siape").value || "").trim();
@@ -2897,9 +3062,10 @@
 
       const totalGeral = itensDaDemanda.reduce((acc, it) => acc + (it.quantidade * it.valor_unitario), 0);
       const destinatario = "suprimentos.iad@ufjf.br";
-      const assunto = `Solicitação de Demanda de Materiais - ${setor} (${nome})`;
 
+      // Captura cópia dos dados antes de salvar (pois salvarDemanda limpa o formulário ao concluir)
       const dadosDemanda = {
+        id: demandaEmEdicaoId || null,
         nome: nome,
         setor: setor,
         siape: siape,
@@ -2907,62 +3073,78 @@
         categoria: categoria,
         justificativa: justificativaGeral,
         totalGeral: totalGeral,
-        itens: itensDaDemanda
+        itens: itensDaDemanda.map(it => ({ ...it }))
       };
 
-      const corpoTexto = construirCorpoEmailTexto(dadosDemanda);
-      const corpoHtml = construirCorpoEmailHtml(dadosDemanda);
+      enviandoSolicitacaoEmAndamento = true;
+      setBotoesEnvioDesabilitados(true, "Enviando demanda...");
 
-      // Payload estruturado para o Google Apps Script (com HTML formatado e replyTo do demandante)
-      const payload = {
-        ...dadosDemanda,
-        remetente: email,
-        replyTo: email,
-        destinatario: destinatario,
-        totalGeral: formatarMoeda(totalGeral),
-        corpoTexto: corpoTexto,
-        corpoHtml: corpoHtml
-      };
-
-      // 1. OBRIGATÓRIO: Salvar a demanda no banco central (Supabase) antes de qualquer envio de e-mail!
-      await salvarDemanda();
-
-      const webhookUrl = localStorage.getItem("gas_webhook_url") || GOOGLE_APPS_SCRIPT_URL;
-
-      // 2. Se houver Webhook do Google Apps Script configurado, envia em segundo plano com HTML formal
-      if (webhookUrl) {
-        try {
-          fetch(webhookUrl, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain" },
-            body: JSON.stringify(payload)
-          }).catch(err => console.warn("Aviso no webhook em segundo plano:", err));
-        } catch (err) {}
-      }
-
-      // 3. Abertura do e-mail do próprio demandante (remetente = conta cadastrada do usuário)
-      const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(destinatario)}&su=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpoTexto)}`;
-      const mailtoUrl = `mailto:${encodeURIComponent(destinatario)}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpoTexto)}`;
-
-      navigator.clipboard?.writeText(corpoTexto).catch(() => {});
-
-      // Abre o Gmail Institucional UFJF em nova aba (permite que o demandante envie legitimamente de sua própria caixa)
-      const janelaGmail = window.open(gmailUrl, "_blank");
-
-      // Se o navegador bloquear o popup, dispara o mailto como contingência
-      if (!janelaGmail || janelaGmail.closed || typeof janelaGmail.closed === "undefined") {
-        let iframe = document.getElementById("hiddenMailFrame");
-        if (!iframe) {
-          iframe = document.createElement("iframe");
-          iframe.id = "hiddenMailFrame";
-          iframe.style.display = "none";
-          document.body.appendChild(iframe);
+      try {
+        // 1. OBRIGATÓRIO: Salvar a demanda no banco central (Supabase) antes de qualquer envio de e-mail!
+        const resSalvar = await salvarDemanda(null, { gerenciarLockExterno: true });
+        if (!resSalvar || !resSalvar.sucesso) {
+          return;
         }
-        iframe.src = mailtoUrl;
-      }
 
-      mostrarToast(`✓ Demanda salva! Abrindo seu e-mail institucional (${email}) para envio a suprimentos.iad@ufjf.br...`, "success");
+        dadosDemanda.id = resSalvar.id;
+        const assunto = `Solicitação de Demanda de Materiais #${resSalvar.id} - ${setor} (${nome})`;
+        const corpoTexto = construirCorpoEmailTexto(dadosDemanda);
+        const corpoHtml = construirCorpoEmailHtml(dadosDemanda);
+
+        // Payload estruturado para o Google Apps Script (com HTML formatado e replyTo do demandante)
+        const payload = {
+          ...dadosDemanda,
+          remetente: email,
+          replyTo: email,
+          destinatario: destinatario,
+          totalGeral: formatarMoeda(totalGeral),
+          corpoTexto: corpoTexto,
+          corpoHtml: corpoHtml
+        };
+
+        const webhookUrl = localStorage.getItem("gas_webhook_url") || GOOGLE_APPS_SCRIPT_URL;
+
+        // 2. Se houver Webhook do Google Apps Script configurado, envia em segundo plano com HTML formal
+        if (webhookUrl) {
+          try {
+            fetch(webhookUrl, {
+              method: "POST",
+              mode: "no-cors",
+              headers: { "Content-Type": "text/plain" },
+              body: JSON.stringify(payload)
+            }).catch(err => console.warn("Aviso no webhook em segundo plano:", err));
+          } catch (err) {}
+        }
+
+        // 3. Persistir status "Enviada por E-mail" no Supabase e atualizar cache/tabela local
+        const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+        if (svcDemandas && resSalvar.id) {
+          try {
+            await svcDemandas.atualizarStatus(resSalvar.id, "Enviada por E-mail", null);
+          } catch (errStatus) {
+            console.warn("Aviso ao atualizar status no Supabase:", errStatus);
+          }
+        }
+        try {
+          const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
+          const idx = historicoLocal.findIndex(s => String(s.id) === String(resSalvar.id));
+          if (idx !== -1) {
+            historicoLocal[idx].status = "Enviada por E-mail";
+            localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(historicoLocal));
+          }
+        } catch (errLoc) {}
+        await carregarHistoricoSolicitacoes();
+
+        // 4. Abertura segura do e-mail do próprio demandante (sem erro 400 Bad Request para muitos itens)
+        const { usouResumo } = abrirEmailInstitucionalSeguro(destinatario, assunto, corpoTexto, dadosDemanda);
+
+        // 5. Exibir confirmação persistente na aba Histórico + Toast
+        exibirBannerConfirmacaoEnvio(resSalvar.id, usouResumo);
+        mostrarToast(`✓ Demanda #${resSalvar.id} salva e encaminhada! Abrindo seu e-mail institucional (${email})...`, "success");
+      } finally {
+        enviandoSolicitacaoEmAndamento = false;
+        setBotoesEnvioDesabilitados(false);
+      }
     }
 
     function configurarWebhookAppsScript() {
@@ -4192,8 +4374,13 @@
 
     // DISPARO DE E-MAIL A PARTIR DE UMA DEMANDA JÁ SALVA NO HISTÓRICO
     async function enviarSolicitacaoSalvaPorEmail(id) {
+      const idKey = String(id);
+      if (enviosPorIdEmAndamento.has(idKey)) {
+        return;
+      }
+
       const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
-      const sol = historicoLocal.find(s => s.id === id);
+      const sol = historicoLocal.find(s => String(s.id) === idKey);
       if (!sol) {
         mostrarToast("Solicitação não encontrada.", "error");
         return;
@@ -4205,76 +4392,81 @@
         return;
       }
 
-      const totalGeral = sol.estimativa_total || itens.reduce((acc, it) => acc + (it.quantidade * (it.valor_unitario_estimado || it.valor_unitario || 0)), 0);
-      const destinatario = "suprimentos.iad@ufjf.br";
-      const assunto = `Solicitação de Demanda de Materiais #${sol.id} - ${sol.setor_solicitante} (${sol.nome_solicitante})`;
-
-      const dadosDemanda = {
-        id: sol.id,
-        nome: sol.nome_solicitante,
-        setor: sol.setor_solicitante,
-        siape: sol.siape,
-        email: sol.email,
-        categoria: sol.categoria,
-        justificativa: sol.justificativa,
-        totalGeral: totalGeral,
-        itens: itens
-      };
-
-      const corpoTexto = construirCorpoEmailTexto(dadosDemanda);
-      const corpoHtml = construirCorpoEmailHtml(dadosDemanda);
-
-      // Payload para o Google Apps Script (com HTML formatado e replyTo do demandante)
-      const payload = {
-        ...dadosDemanda,
-        remetente: sol.email,
-        replyTo: sol.email,
-        destinatario: destinatario,
-        totalGeral: formatarMoeda(totalGeral),
-        corpoTexto: corpoTexto,
-        corpoHtml: corpoHtml
-      };
-
-      // Atualiza status para 'Enviada'
-      const idx = historicoLocal.findIndex(s => String(s.id) === String(id));
-      if (idx !== -1) {
-        historicoLocal[idx].status = "Enviada por E-mail";
-        localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(historicoLocal));
-        carregarHistoricoSolicitacoes();
+      if (sol.status === "Enviada por E-mail") {
+        const reenviar = confirm(`A Demanda #${sol.id} já foi enviada anteriormente para suprimentos.iad@ufjf.br.\n\nDeseja realmente enviar uma nova cópia por e-mail?`);
+        if (!reenviar) return;
       }
 
-      const webhookUrl = localStorage.getItem("gas_webhook_url") || GOOGLE_APPS_SCRIPT_URL;
+      enviosPorIdEmAndamento.add(idKey);
+      try {
+        const totalGeral = sol.estimativa_total || itens.reduce((acc, it) => acc + (it.quantidade * (it.valor_unitario_estimado || it.valor_unitario || 0)), 0);
+        const destinatario = "suprimentos.iad@ufjf.br";
+        const assunto = `Solicitação de Demanda de Materiais #${sol.id} - ${sol.setor_solicitante} (${sol.nome_solicitante})`;
 
-      if (webhookUrl) {
-        try {
-          fetch(webhookUrl, {
-            method: "POST",
-            mode: "no-cors",
-            headers: { "Content-Type": "text/plain" },
-            body: JSON.stringify(payload)
-          }).catch(err => console.warn("Aviso no envio webhook:", err));
-        } catch (err) {}
-      }
+        const dadosDemanda = {
+          id: sol.id,
+          nome: sol.nome_solicitante,
+          setor: sol.setor_solicitante,
+          siape: sol.siape,
+          email: sol.email,
+          categoria: sol.categoria,
+          justificativa: sol.justificativa,
+          totalGeral: totalGeral,
+          itens: itens
+        };
 
-      // Abertura do e-mail oficial do demandante (para que a mensagem seja remetida pelo e-mail cadastrado por ele)
-      const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(destinatario)}&su=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpoTexto)}`;
-      const mailtoUrl = `mailto:${encodeURIComponent(destinatario)}?subject=${encodeURIComponent(assunto)}&body=${encodeURIComponent(corpoTexto)}`;
+        const corpoTexto = construirCorpoEmailTexto(dadosDemanda);
+        const corpoHtml = construirCorpoEmailHtml(dadosDemanda);
 
-      navigator.clipboard?.writeText(corpoTexto).catch(() => {});
+        // Payload para o Google Apps Script (com HTML formatado e replyTo do demandante)
+        const payload = {
+          ...dadosDemanda,
+          remetente: sol.email,
+          replyTo: sol.email,
+          destinatario: destinatario,
+          totalGeral: formatarMoeda(totalGeral),
+          corpoTexto: corpoTexto,
+          corpoHtml: corpoHtml
+        };
 
-      const janelaGmail = window.open(gmailUrl, "_blank");
-      if (!janelaGmail || janelaGmail.closed || typeof janelaGmail.closed === "undefined") {
-        let iframe = document.getElementById("hiddenMailFrame");
-        if (!iframe) {
-          iframe = document.createElement("iframe");
-          iframe.id = "hiddenMailFrame";
-          iframe.style.display = "none";
-          document.body.appendChild(iframe);
+        // Atualiza status para 'Enviada por E-mail' no Supabase e no cache local antes de recarregar a tabela
+        const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+        if (svcDemandas) {
+          try {
+            await svcDemandas.atualizarStatus(sol.id, "Enviada por E-mail", null);
+          } catch (errSup) {
+            console.warn("Aviso ao persistir status no Supabase:", errSup);
+          }
         }
-        iframe.src = mailtoUrl;
-      }
 
-      mostrarToast(`✓ Demanda #${sol.id} gravada! Abrindo seu e-mail institucional (${sol.email}) para envio a suprimentos.iad@ufjf.br...`, "success");
+        const idx = historicoLocal.findIndex(s => String(s.id) === idKey);
+        if (idx !== -1) {
+          historicoLocal[idx].status = "Enviada por E-mail";
+          localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(historicoLocal));
+        }
+        await carregarHistoricoSolicitacoes();
+
+        const webhookUrl = localStorage.getItem("gas_webhook_url") || GOOGLE_APPS_SCRIPT_URL;
+
+        if (webhookUrl) {
+          try {
+            fetch(webhookUrl, {
+              method: "POST",
+              mode: "no-cors",
+              headers: { "Content-Type": "text/plain" },
+              body: JSON.stringify(payload)
+            }).catch(err => console.warn("Aviso no envio webhook:", err));
+          } catch (err) {}
+        }
+
+        // Abertura segura do e-mail oficial do demandante (evita HTTP 400 Bad Request em demandas grandes)
+        const { usouResumo } = abrirEmailInstitucionalSeguro(destinatario, assunto, corpoTexto, dadosDemanda);
+
+        exibirBannerConfirmacaoEnvio(sol.id, usouResumo);
+        mostrarToast(`✓ Demanda #${sol.id} gravada! Abrindo seu e-mail institucional (${sol.email}) para envio a suprimentos.iad@ufjf.br...`, "success");
+      } finally {
+        enviosPorIdEmAndamento.delete(idKey);
+      }
     }
 
     function editarSolicitacaoDoModal() {
