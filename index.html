@@ -12,9 +12,10 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Supabase SDK e Autenticação (100% integrado à Secretaria Virtual e PIT-RIT) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js?v=20261201_02"></script>
-  <script src="auth.js?v=20261201_02"></script>
-  <script src="demandas-supabase.js?v=20261201_02"></script>
+  <script src="supabase-config.js?v=20261201_03"></script>
+  <script src="auth.js?v=20261201_03"></script>
+  <script src="demandas-supabase.js?v=20261201_03"></script>
+  <script src="pesquisa-mercado.js?v=20261201_03"></script>
   <!-- Base de Itens Ativos (Carregamento nativo 100% compativel com file:// e GitHub Pages) -->
   <script src="itens_catalogo.js"></script>
 
@@ -1138,6 +1139,43 @@
         padding: 0 !important;
       }
     }
+
+    /* PESQUISA DE MERCADO (EXCLUSIVO ADMINISTRADORES) */
+    .pm-filtros-bar {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+      gap: 0.65rem;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      padding: 0.75rem;
+      margin-bottom: 0.9rem;
+      align-items: end;
+    }
+    .pm-filtro-item {
+      display: flex;
+      flex-direction: column;
+      gap: 0.25rem;
+    }
+    .pm-filtro-item label {
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #475569;
+    }
+    .pm-filtro-item .form-control {
+      padding: 0.42rem 0.55rem;
+      font-size: 0.78rem;
+    }
+    .pm-badge {
+      display: inline-block;
+      font-size: 0.68rem;
+      font-weight: 700;
+      padding: 0.14rem 0.45rem;
+      border-radius: 4px;
+    }
+    .pm-badge-ok { background: #dcfce7; color: #166534; border: 1px solid #bbf7d0; }
+    .pm-badge-warn { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
+    .pm-badge-danger { background: #fee2e2; color: #991b1b; border: 1px solid #fecaca; }
   </style>
 </head>
 <body>
@@ -1821,6 +1859,9 @@
           <button class="btn btn-success" id="btnModalRestaurar" onclick="restaurarSolicitacaoDoModal()" style="display: none; background: #059669; border-color: #059669;" title="Restaurar demanda da Lixeira (Administrador)">
             <i data-lucide="rotate-ccw" style="width: 16px; height: 16px;"></i> Restaurar Demanda
           </button>
+          <button class="btn btn-primary" id="btnModalPesquisaMercado" onclick="pesquisarMercadoDoModal()" style="display: none; background: #4338ca; border-color: #4338ca;" title="Consultar Painel de Preços do Governo Federal (IN 65/2021 - Exclusivo Administrador)">
+            <i data-lucide="bar-chart-3" style="width: 16px; height: 16px;"></i> Pesquisa de Mercado
+          </button>
           <button class="btn btn-outline" id="btnModalExcluir" onclick="excluirSolicitacaoDoModal()" style="color: #dc2626; border-color: #fecaca; display: none;" title="Mover demanda para a Lixeira (Administrador)">
             <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i> Excluir Demanda
           </button>
@@ -1983,6 +2024,142 @@
       <div style="padding: 1rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 0.75rem;">
         <button type="button" class="btn btn-outline" onclick="fecharModalStatusDemanda()">Cancelar</button>
         <button type="button" class="btn btn-primary" onclick="confirmarAtualizacaoStatus()">Salvar Alteração</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE PESQUISA DE MERCADO (EXCLUSIVO ADMINISTRADORES - IN SEGES/ME 65/2021) -->
+  <div id="modalPesquisaMercado" class="modal-overlay" style="z-index: 10060; display: none;" onclick="if(event.target===this) pesquisaMercadoService.fecharModalPesquisa()">
+    <div class="modal-card" style="max-width: 1280px; width: 97%;">
+      <div class="card-header" style="background: #312e81; color: white;">
+        <h2 style="color: white;"><i data-lucide="bar-chart-3" style="width: 20px; height: 20px;"></i> Pesquisa de Mercado &mdash; Painel de Preços (IN SEGES/ME nº 65/2021)</h2>
+        <button type="button" onclick="pesquisaMercadoService.fecharModalPesquisa()" style="background: transparent; border: none; color: white; cursor: pointer;">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+      <div class="card-body" id="conteudoModalPesquisaMercado" style="max-height: 75vh; overflow-y: auto;">
+        <!-- Injetado dinamicamente via pesquisa-mercado.js -->
+      </div>
+      <div style="padding: 1rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+        <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <button type="button" class="btn btn-primary" style="background: #312e81; border-color: #312e81;" onclick="pesquisaMercadoService.salvarPesquisa('Concluída')">
+            <i data-lucide="save" style="width: 15px; height: 15px;"></i> Salvar Pesquisa
+          </button>
+          <button type="button" class="btn btn-outline" onclick="pesquisaMercadoService.salvarPesquisa('Rascunho')">
+            Salvar Rascunho
+          </button>
+          <button type="button" class="btn btn-success" style="background: #059669; border-color: #059669;" onclick="pesquisaMercadoService.gerarRelatorioPesquisaPDF()">
+            <i data-lucide="printer" style="width: 15px; height: 15px;"></i> Imprimir / PDF (IN 65/2021)
+          </button>
+          <button type="button" class="btn btn-outline" style="color: #1e3a8a; border-color: #cbd5e1;" onclick="pesquisaMercadoService.exportarPesquisaMercadoCSV()">
+            <i data-lucide="file-spreadsheet" style="width: 15px; height: 15px;"></i> Exportar CSV
+          </button>
+        </div>
+        <button type="button" class="btn btn-outline" onclick="pesquisaMercadoService.fecharModalPesquisa()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE COTAÇÃO MANUAL COMPLEMENTAR (INCISOS III E IV - IN 65/2021) -->
+  <div id="modalCotacaoManual" class="modal-overlay" style="z-index: 10075; display: none;" onclick="if(event.target===this) pesquisaMercadoService.fecharModalCotacaoManual()">
+    <div class="modal-card" style="max-width: 560px; width: 95%;">
+      <div class="card-header" style="background: #059669; color: white;">
+        <h2 style="color: white;"><i data-lucide="plus-circle" style="width: 19px; height: 19px;"></i> Adicionar Cotação Complementar (IN 65/2021)</h2>
+        <button type="button" onclick="pesquisaMercadoService.fecharModalCotacaoManual()" style="background: transparent; border: none; color: white; cursor: pointer;">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+      <form onsubmit="pesquisaMercadoService.salvarCotacaoManual(event)">
+        <div class="card-body">
+          <input type="hidden" id="pmCotManualItemIdx">
+          <p id="pmCotManualItemLabel" style="font-size: 0.84rem; font-weight: 600; color: #1e3a8a; margin-bottom: 0.9rem;"></p>
+
+          <div class="auth-form-group">
+            <label for="pmCotManualFonte">Fonte de Pesquisa (Art. 5º da IN 65/2021) *</label>
+            <select id="pmCotManualFonte" required onchange="pesquisaMercadoService.onAlterarTipoCotacaoManual()">
+              <option value="Inciso IV - Fornecedor">Inciso IV — Pesquisa direta com fornecedor (≤ 6 meses)</option>
+              <option value="Inciso III - Sítio Eletrônico / Mídia Especializada">Inciso III — Sítio eletrônico / mídia especializada (≤ 6 meses)</option>
+            </select>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1.3fr 1fr; gap: 0.75rem;">
+            <div class="auth-form-group">
+              <label for="pmCotManualFornecedor">Nome do Fornecedor ou Site *</label>
+              <input type="text" id="pmCotManualFornecedor" required placeholder="Ex.: Kalunga / Papelaria Central">
+            </div>
+            <div class="auth-form-group">
+              <label for="pmCotManualCnpj">CNPJ (se fornecedor)</label>
+              <input type="text" id="pmCotManualCnpj" placeholder="00.000.000/0001-00">
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+            <div class="auth-form-group">
+              <label for="pmCotManualPreco">Preço Unitário (R$) *</label>
+              <input type="number" id="pmCotManualPreco" step="0.01" min="0.01" required placeholder="0.00">
+            </div>
+            <div class="auth-form-group">
+              <label for="pmCotManualData">Data da Cotação / Acesso *</label>
+              <input type="date" id="pmCotManualData" required>
+            </div>
+          </div>
+
+          <div class="auth-form-group">
+            <label for="pmCotManualLink">URL / Referência Documental (Proposta ou Link)</label>
+            <input type="text" id="pmCotManualLink" placeholder="https://... ou Proposta Comercial nº ...">
+          </div>
+
+          <div class="auth-form-group" id="pmCotManualJustGroup" style="margin-bottom: 0;">
+            <label for="pmCotManualJustificativa">Justificativa da Escolha do Fornecedor (Art. 3º, VIII) *</label>
+            <textarea id="pmCotManualJustificativa" class="form-control" rows="2" placeholder="Explique o motivo da escolha deste fornecedor (ex.: fornecedor local/regional do ramo, única empresa que respondeu, etc.)"></textarea>
+          </div>
+        </div>
+        <div style="padding: 1rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 0.75rem;">
+          <button type="button" class="btn btn-outline" onclick="pesquisaMercadoService.fecharModalCotacaoManual()">Cancelar</button>
+          <button type="submit" class="btn btn-success" style="background: #059669; border-color: #059669;">Adicionar Cotação</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL DE BUSCA DE CÓDIGO CATMAT / CATSER (EXCLUSIVO ADMINISTRADORES) -->
+  <div id="modalBuscaCatalogoGov" class="modal-overlay" style="z-index: 10075; display: none;" onclick="if(event.target===this) pesquisaMercadoService.fecharModalBuscaCatalogo()">
+    <div class="modal-card" style="max-width: 720px; width: 95%;">
+      <div class="card-header" style="background: #1e3a8a; color: white;">
+        <h2 style="color: white;"><i data-lucide="search" style="width: 19px; height: 19px;"></i> Buscar Código CATMAT / CATSER no Compras.gov.br</h2>
+        <button type="button" onclick="pesquisaMercadoService.fecharModalBuscaCatalogo()" style="background: transparent; border: none; color: white; cursor: pointer;">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+      <div class="card-body">
+        <input type="hidden" id="pmBuscaCatItemIdx">
+        <div style="display: grid; grid-template-columns: 150px 1fr auto; gap: 0.6rem; align-items: end; margin-bottom: 0.9rem;">
+          <div class="auth-form-group" style="margin-bottom: 0;">
+            <label for="pmBuscaCatTipo">Tipo</label>
+            <select id="pmBuscaCatTipo">
+              <option value="material">Material (CATMAT)</option>
+              <option value="servico">Serviço (CATSER)</option>
+            </select>
+          </div>
+          <div class="auth-form-group" style="margin-bottom: 0;">
+            <label for="pmBuscaCatTermo">Palavra-chave</label>
+            <input type="text" id="pmBuscaCatTermo" placeholder="Ex.: papel A4, reforma, resina epoxi...">
+          </div>
+          <button type="button" class="btn btn-primary" onclick="pesquisaMercadoService.executarBuscaCatalogoGov()">Pesquisar no Catálogo Gov.br</button>
+        </div>
+
+        <div id="pmBuscaCatResultados" style="max-height: 290px; overflow-y: auto; border: 1px solid #e2e8f0; border-radius: 6px; margin-bottom: 0.9rem;"></div>
+
+        <div style="display: flex; gap: 0.6rem; align-items: end; background: #f8fafc; padding: 0.75rem; border-radius: 6px; border: 1px solid #e2e8f0;">
+          <div class="auth-form-group" style="flex: 1; margin-bottom: 0;">
+            <label for="pmBuscaCatCodigoManual">Ou informe o código CATMAT/CATSER diretamente</label>
+            <input type="text" id="pmBuscaCatCodigoManual" placeholder="Ex.: 432816">
+          </div>
+          <button type="button" class="btn btn-outline" onclick="pesquisaMercadoService.aplicarCodigoManualCatalogo()">Aplicar Código</button>
+        </div>
+      </div>
+      <div style="padding: 0.85rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: flex-end;">
+        <button type="button" class="btn btn-outline" onclick="pesquisaMercadoService.fecharModalBuscaCatalogo()">Fechar</button>
       </div>
     </div>
   </div>
@@ -2970,6 +3147,9 @@
 
     // BOTÃO: ENVIAR SOLICITAÇÃO AO SETOR REQUISITANTE POR E-MAIL
     const GOOGLE_APPS_SCRIPT_URL = "https://script.google.com/macros/s/AKfycbzzSh0_Am_mrEzRPoJhPzZN20R2n_4QBGpZTkJOxrtvLkUUI-7LpJkSbN8vN93uwkFn/exec";
+    if (typeof window !== "undefined") {
+      window.GOOGLE_APPS_SCRIPT_URL = GOOGLE_APPS_SCRIPT_URL;
+    }
 
     // GERADOR DE E-MAIL EM FORMATO HTML FORMAL E ELEGANTE (GMAIL / OUTLOOK)
     function construirCorpoEmailHtml(dados) {
@@ -3452,6 +3632,9 @@
                 <i data-lucide="edit-3" style="width: 12px; height: 12px;"></i> Editar
               </button>
               ${isAdminOuSec ? `
+                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #4338ca; border-color: #c7d2fe;" onclick="pesquisaMercadoService.abrirModalPesquisa(${s.id})" title="Pesquisa de Mercado no Painel de Preços (IN 65/2021 - Administrador)">
+                  <i data-lucide="bar-chart-3" style="width: 12px; height: 12px;"></i> Pesquisar
+                </button>
                 <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #d97706; border-color: #fde68a;" onclick="abrirModalStatusDemanda(${s.id}, '${escapeHtml(s.status)}', '${escapeHtml(s.observacoes_admin || '')}')" title="Alterar status administrativo">
                   <i data-lucide="tag" style="width: 12px; height: 12px;"></i> Status
                 </button>
@@ -3635,10 +3818,12 @@
         const btnEnviarModal = document.getElementById("btnModalEnviar");
         const btnExcluirModal = document.getElementById("btnModalExcluir");
         const btnRestaurarModal = document.getElementById("btnModalRestaurar");
+        const btnPesquisaModal = document.getElementById("btnModalPesquisaMercado");
         if (btnEditarModal) btnEditarModal.style.display = naLixeira ? "none" : "inline-flex";
         if (btnEnviarModal) btnEnviarModal.style.display = naLixeira ? "none" : "inline-flex";
         if (btnExcluirModal) btnExcluirModal.style.display = (!naLixeira && isAdmin) ? "inline-flex" : "none";
         if (btnRestaurarModal) btnRestaurarModal.style.display = (naLixeira && isAdmin) ? "inline-flex" : "none";
+        if (btnPesquisaModal) btnPesquisaModal.style.display = (!naLixeira && isAdmin) ? "inline-flex" : "none";
 
         document.getElementById("modalDetalhes").classList.add("open");
         lucide.createIcons();
@@ -4638,6 +4823,13 @@
       if (solicitacaoVisualizadaAtual) {
         const id = solicitacaoVisualizadaAtual.id;
         enviarSolicitacaoSalvaPorEmail(id);
+      }
+    }
+
+    function pesquisarMercadoDoModal() {
+      if (solicitacaoVisualizadaAtual && typeof pesquisaMercadoService !== "undefined") {
+        const id = solicitacaoVisualizadaAtual.id;
+        pesquisaMercadoService.abrirModalPesquisa(id);
       }
     }
 

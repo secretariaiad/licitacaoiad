@@ -27,6 +27,10 @@
  *    - Executar como: "Eu (felipe.braga@ufjf.br)"
  *    - Quem pode acessar: "Qualquer pessoa"
  *    - Clique no botão azul "Implantar"
+ * 
+ * 7. TESTAR CONECTIVIDADE COM O PAINEL DE PREÇOS (COMPRAS.GOV.BR):
+ *    - No menu suspenso de funções, selecione 'testarPesquisaPreco' e clique em 'Executar'
+ *    - Autorize acesso externo se solicitado e confira nos logs: HTTP 200 e totalRegistros
  */
 
 // FUNÇÃO PARA ATIVAR A PERMISSÃO DO GMAIL NO GOOGLE APPS SCRIPT
@@ -150,10 +154,149 @@ function gerarHtmlEmail(dados) {
   return html;
 }
 
+function _resolverEndpointCompras(params) {
+  var action = String((params && params.action) || "").trim();
+  var baseUrl = "https://dadosabertos.compras.gov.br";
+  var path = "";
+  var allowedKeys = [];
+  var maxPage = 500;
+
+  if (action === "pesquisa_material") {
+    path = "/modulo-pesquisa-preco/1_consultarMaterial";
+    allowedKeys = [
+      "tipo",
+      "codigo",
+      "dataCompraInicio",
+      "dataCompraFim",
+      "estado",
+      "esfera",
+      "poder",
+      "codigoUasg",
+      "tamanhoPagina",
+      "pagina"
+    ];
+  } else if (action === "pesquisa_servico") {
+    path = "/modulo-pesquisa-preco/3_consultarServico";
+    allowedKeys = [
+      "codigoItemCatalogo",
+      "dataCompraInicio",
+      "dataCompraFim",
+      "estado",
+      "esfera",
+      "poder",
+      "codigoUasg",
+      "tamanhoPagina",
+      "pagina"
+    ];
+  } else if (action === "buscar_catmat") {
+    path = "/modulo-material/4_consultarItemMaterial";
+    allowedKeys = ["codigoItem", "descricaoItem", "codigoPdm", "tamanhoPagina", "pagina"];
+    maxPage = 100;
+  } else if (action === "buscar_catser") {
+    path = "/modulo-servico/6_consultarItemServico";
+    allowedKeys = ["codigoServico", "descricaoServico", "tamanhoPagina", "pagina"];
+    maxPage = 100;
+  } else {
+    return { error: "Ação não permitida." };
+  }
+
+  var qsParts = [];
+  for (var i = 0; i < allowedKeys.length; i++) {
+    var k = allowedKeys[i];
+    if (params[k] === undefined || params[k] === null) continue;
+    var val = String(params[k]).trim();
+    if (!val) continue;
+
+    if (k === "tipo" && val !== "codigoItemCatalogo" && val !== "codigoPdm") {
+      return { error: "Parâmetro 'tipo' inválido." };
+    }
+    if (k === "tamanhoPagina") {
+      var nSize = parseInt(val, 10);
+      if (isNaN(nSize) || nSize < 1) nSize = 50;
+      if (nSize > maxPage) nSize = maxPage;
+      val = String(nSize);
+    }
+    if (k === "pagina") {
+      var nPage = parseInt(val, 10);
+      val = String(isNaN(nPage) || nPage < 1 ? 1 : nPage);
+    }
+    qsParts.push(encodeURIComponent(k) + "=" + encodeURIComponent(val));
+  }
+
+  return {
+    url: baseUrl + path + (qsParts.length > 0 ? "?" + qsParts.join("&") : "")
+  };
+}
+
+function testarPesquisaPreco() {
+  var target = _resolverEndpointCompras({
+    action: "pesquisa_material",
+    tipo: "codigoItemCatalogo",
+    codigo: "432816",
+    tamanhoPagina: "5",
+    pagina: "1"
+  });
+  var resp = UrlFetchApp.fetch(target.url, {
+    method: "get",
+    muteHttpExceptions: true,
+    headers: { "Accept": "application/json" }
+  });
+  var code = resp.getResponseCode();
+  var text = resp.getContentText();
+  var total = null;
+  try {
+    var parsed = JSON.parse(text);
+    total = parsed.totalRegistros;
+  } catch (e) {}
+  Logger.log("HTTP " + code + " | totalRegistros=" + total + " | bytes=" + (text ? text.length : 0));
+  return { httpStatus: code, totalRegistros: total };
+}
+
 function doGet(e) {
-  return ContentService.createTextOutput(JSON.stringify({
-    status: "online",
-    servico: "Sistema DFD IAD/UFJF",
-    destinatario: "suprimentos.iad@ufjf.br"
-  })).setMimeType(ContentService.MimeType.JSON);
+  var params = (e && e.parameter) ? e.parameter : {};
+  if (!params.action) {
+    return ContentService.createTextOutput(JSON.stringify({
+      status: "online",
+      servico: "Sistema DFD IAD/UFJF",
+      destinatario: "suprimentos.iad@ufjf.br",
+      pesquisaPrecoDisponivel: true
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  var resolved = _resolverEndpointCompras(params);
+  if (resolved.error) {
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: false,
+      status: "error",
+      message: resolved.error
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
+
+  try {
+    var resp = UrlFetchApp.fetch(resolved.url, {
+      method: "get",
+      muteHttpExceptions: true,
+      headers: { "Accept": "application/json" }
+    });
+    var code = resp.getResponseCode();
+    var bodyText = resp.getContentText() || "";
+    var parsedData = null;
+    try {
+      parsedData = JSON.parse(bodyText);
+    } catch (parseErr) {
+      parsedData = { raw: bodyText.slice(0, 500) };
+    }
+
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: code >= 200 && code < 300,
+      httpStatus: code,
+      data: parsedData
+    })).setMimeType(ContentService.MimeType.JSON);
+  } catch (err) {
+    return ContentService.createTextOutput(JSON.stringify({
+      ok: false,
+      status: "error",
+      message: err.toString()
+    })).setMimeType(ContentService.MimeType.JSON);
+  }
 }
