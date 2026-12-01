@@ -294,7 +294,29 @@ const demandasSupabase = {
   },
 
   /**
-   * Exclui uma demanda no Supabase (Permitido para Administradores)
+   * Verifica se uma demanda está na Lixeira (soft-delete via status = "Excluída")
+   */
+  isExcluida(demanda) {
+    const st = (demanda && demanda.status ? String(demanda.status) : "").toLowerCase().trim();
+    return st === "excluída" || st === "excluida";
+  },
+
+  /**
+   * Move uma demanda para a Lixeira (status = "Excluída", preservando observacoes_admin)
+   */
+  async moverParaLixeira(id) {
+    return await this.atualizarStatus(id, "Excluída", null);
+  },
+
+  /**
+   * Restaura uma demanda da Lixeira para o status ativo "Cadastrada"
+   */
+  async restaurarDemanda(id) {
+    return await this.atualizarStatus(id, "Cadastrada", null);
+  },
+
+  /**
+   * Exclui uma demanda definitivamente no Supabase (Permitido para Administradores)
    */
   async excluirDemanda(id) {
     if (!id) return false;

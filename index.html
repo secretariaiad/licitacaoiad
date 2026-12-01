@@ -12,9 +12,9 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Supabase SDK e Autenticação (100% integrado à Secretaria Virtual e PIT-RIT) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js?v=20261201_01"></script>
-  <script src="auth.js?v=20261201_01"></script>
-  <script src="demandas-supabase.js?v=20261201_01"></script>
+  <script src="supabase-config.js?v=20261201_02"></script>
+  <script src="auth.js?v=20261201_02"></script>
+  <script src="demandas-supabase.js?v=20261201_02"></script>
   <!-- Base de Itens Ativos (Carregamento nativo 100% compativel com file:// e GitHub Pages) -->
   <script src="itens_catalogo.js"></script>
 
@@ -953,6 +953,8 @@
     .btn-mod-admin:hover { background: #4338ca; }
     .btn-mod-unadmin { background: #f1f5f9; color: #475569; border: 1px solid #cbd5e1; }
     .btn-mod-unadmin:hover { background: #e2e8f0; color: #0f172a; }
+    .btn-mod-edit { background: #0284c7; color: white; }
+    .btn-mod-edit:hover { background: #0369a1; }
 
     /* PAINEL DE GESTÃO / DASHBOARD (ADMINISTRADORES) */
     .dashboard-header-bar {
@@ -1103,6 +1105,7 @@
     .status-badge-encaminhada { background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff; }
     .status-badge-finalizada { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
     .status-badge-rejeitada { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
+    .status-badge-excluida { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
 
     /* ESTILOS DE IMPRESSÃO LIMPA (Ctrl + P) */
     @media print {
@@ -1218,10 +1221,13 @@
               <select id="cadCargo" required>
                 <option value="Docente">Docente</option>
                 <option value="Técnico Administrativo">Técnico Administrativo</option>
+                <option value="Auxiliar de Laboratório">Auxiliar de Laboratório</option>
                 <option value="Secretaria">Secretaria</option>
+                <option value="Coordenação">Coordenação</option>
+                <option value="Direção">Direção</option>
                 <option value="Bolsista">Bolsista</option>
                 <option value="Estagiário">Estagiário</option>
-                <option value="Coordenação">Coordenação</option>
+                <option value="Outro">Outro</option>
               </select>
             </div>
           </div>
@@ -1240,7 +1246,7 @@
               <option value="Coordenação - Bacharelado em Moda">Coordenação - Bacharelado em Moda</option>
               <option value="Coordenação - Licenciatura em Artes Visuais">Coordenação - Licenciatura em Artes Visuais</option>
               <option value="Coordenação - Licenciatura em Música">Coordenação - Licenciatura em Música</option>
-              <option value="Auxiliar de Laboratório">Auxiliar de Laboratório</option>
+              <option value="Laboratórios">Laboratórios</option>
               <option value="T.I">T.I</option>
               <option value="Outro">Outro</option>
             </select>
@@ -1321,6 +1327,9 @@
           </button>
           <button type="button" class="btn btn-outline" style="color: #1e3a8a; border-color: #cbd5e1;" onclick="exportarRelatorioConsolidadoCSV()" title="Baixar planilha consolidada de todas as demandas">
             <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px;"></i> Exportar Relatório Geral (CSV)
+          </button>
+          <button type="button" class="btn btn-outline" style="color: #64748b; border-color: #cbd5e1;" id="btnAbrirLixeiraGestao" onclick="abrirModalLixeira()" title="Ver demandas movidas para a Lixeira">
+            <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Lixeira (<span id="badgeLixeiraGestao">0</span>)
           </button>
           <button type="button" class="btn btn-primary" onclick="mostrarAba('historico')">
             <i data-lucide="clipboard-list" style="width: 14px; height: 14px;"></i> Ver Demandas Cadastradas
@@ -1425,7 +1434,7 @@
                   <option value="Coordenação - Bacharelado em Moda">Coordenação - Bacharelado em Moda</option>
                   <option value="Coordenação - Licenciatura em Artes Visuais">Coordenação - Licenciatura em Artes Visuais</option>
                   <option value="Coordenação - Licenciatura em Música">Coordenação - Licenciatura em Música</option>
-                  <option value="Auxiliar de Laboratório">Auxiliar de Laboratório</option>
+                  <option value="Laboratórios">Laboratórios</option>
                   <option value="T.I">T.I</option>
                   <option value="Outro">Outro</option>
                 </select>
@@ -1751,7 +1760,10 @@
       <div class="card">
         <div class="card-header">
           <h2><i data-lucide="archive" style="width: 20px; height: 20px;"></i> Solicitações de Compras Registradas no Sistema</h2>
-          <div style="display: flex; gap: 0.5rem;">
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+            <button type="button" class="btn btn-outline" id="btnAbrirLixeira" onclick="abrirModalLixeira()" style="display: none; color: #64748b; border-color: #cbd5e1;" title="Visualizar demandas movidas para a Lixeira">
+              <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Lixeira (<span id="badgeLixeiraCount">0</span>)
+            </button>
             <button class="btn btn-outline" onclick="carregarHistoricoSolicitacoes()">
               <i data-lucide="refresh-cw" style="width: 14px; height: 14px;"></i> Atualizar
             </button>
@@ -1787,7 +1799,7 @@
   </main>
 
   <!-- MODAL DE DETALHES DA SOLICITAÇÃO -->
-  <div id="modalDetalhes" class="modal-overlay" onclick="fecharModalSeClicarFora(event)">
+  <div id="modalDetalhes" class="modal-overlay" style="z-index: 10040;" onclick="fecharModalSeClicarFora(event)">
     <div class="modal-card">
       <div class="card-header" style="background: var(--primary); color: white;">
         <h2 style="color: white;"><i data-lucide="file-text" style="width: 20px; height: 20px;"></i> Detalhamento da Solicitação</h2>
@@ -1806,7 +1818,10 @@
           <button class="btn btn-success" id="btnModalEnviar" onclick="enviarSolicitacaoDoModal()" style="background: #059669; border-color: #059669;" title="Abrir e-mail institucional para envio a suprimentos.iad@ufjf.br">
             <i data-lucide="send" style="width: 16px; height: 16px;"></i> Enviar para Suprimentos por E-mail
           </button>
-          <button class="btn btn-outline" id="btnModalExcluir" onclick="excluirSolicitacaoDoModal()" style="color: #dc2626; border-color: #fecaca; display: none;" title="Excluir Demanda (Administrador)">
+          <button class="btn btn-success" id="btnModalRestaurar" onclick="restaurarSolicitacaoDoModal()" style="display: none; background: #059669; border-color: #059669;" title="Restaurar demanda da Lixeira (Administrador)">
+            <i data-lucide="rotate-ccw" style="width: 16px; height: 16px;"></i> Restaurar Demanda
+          </button>
+          <button class="btn btn-outline" id="btnModalExcluir" onclick="excluirSolicitacaoDoModal()" style="color: #dc2626; border-color: #fecaca; display: none;" title="Mover demanda para a Lixeira (Administrador)">
             <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i> Excluir Demanda
           </button>
         </div>
@@ -1822,7 +1837,7 @@
 
   <!-- MODAL DE MODERAÇÃO DE USUÁRIOS (ADMINISTRADOR) -->
   <div id="modalModeracaoUsuarios" class="modal-overlay" onclick="if(event.target===this) authService.fecharModalModeracao()">
-    <div class="modal-card" style="max-width: 1020px; width: 95%;">
+    <div class="modal-card" style="max-width: 1120px; width: 96%;">
       <div class="card-header" style="background: #1e3a8a; color: white;">
         <h2 style="color: white;"><i data-lucide="shield-check" style="width: 20px; height: 20px;"></i> Moderação de Cadastros e Acessos</h2>
         <button onclick="authService.fecharModalModeracao()" style="background: transparent; border: none; color: white; cursor: pointer;">
@@ -1834,6 +1849,102 @@
       </div>
       <div style="padding: 1rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: flex-end;">
         <button class="btn btn-outline" onclick="authService.fecharModalModeracao()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE EDIÇÃO DE DADOS DO USUÁRIO (ADMINISTRADOR) -->
+  <div id="modalEditarUsuario" class="modal-overlay" style="z-index: 10050;" onclick="if(event.target===this) authService.fecharModalEditarUsuario()">
+    <div class="modal-card" style="max-width: 560px; width: 95%;">
+      <div class="card-header" style="background: #0284c7; color: white;">
+        <h2 style="color: white;"><i data-lucide="user-cog" style="width: 20px; height: 20px;"></i> Editar Cadastro de Usuário</h2>
+        <button type="button" onclick="authService.fecharModalEditarUsuario()" style="background: transparent; border: none; color: white; cursor: pointer;">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+      <form id="formEditarUsuario" onsubmit="authService.salvarEdicaoUsuario(event)">
+        <div class="card-body">
+          <input type="hidden" id="editUserId">
+          <div id="editUserAlert" class="auth-alert" style="display: none;"></div>
+
+          <div class="auth-form-group">
+            <label for="editUserNome">Nome Completo *</label>
+            <input type="text" id="editUserNome" required>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1.4fr 1fr; gap: 0.75rem;">
+            <div class="auth-form-group">
+              <label for="editUserEmail">E-mail Institucional *</label>
+              <input type="email" id="editUserEmail" required>
+            </div>
+            <div class="auth-form-group">
+              <label for="editUserSiape">Matrícula SIAPE *</label>
+              <input type="text" id="editUserSiape" required>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem;">
+            <div class="auth-form-group">
+              <label for="editUserCargo">Função / Cargo *</label>
+              <select id="editUserCargo" required></select>
+            </div>
+            <div class="auth-form-group">
+              <label for="editUserSetor">Departamento / Setor *</label>
+              <select id="editUserSetor" required></select>
+            </div>
+          </div>
+
+          <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 0.75rem; align-items: end;">
+            <div class="auth-form-group">
+              <label for="editUserStatus">Status de Acesso *</label>
+              <select id="editUserStatus" required>
+                <option value="aprovado">Aprovado</option>
+                <option value="pendente">Aguardando</option>
+                <option value="rejeitado">Rejeitado</option>
+              </select>
+            </div>
+            <div class="auth-form-group" style="padding-bottom: 0.45rem;">
+              <label style="display: flex; align-items: center; gap: 0.5rem; cursor: pointer; font-weight: 600;">
+                <input type="checkbox" id="editUserIsAdmin" style="width: auto;">
+                <span>Administrador do sistema</span>
+              </label>
+            </div>
+          </div>
+
+          <p id="editUserProtecaoHint" style="display: none; font-size: 0.78rem; color: #b45309; background: #fffbeb; border: 1px solid #fde68a; border-radius: 6px; padding: 0.5rem 0.75rem; margin-bottom: 0.85rem;">
+            Status e privilégio de Administrador deste usuário são protegidos e não podem ser removidos por aqui.
+          </p>
+
+          <div class="auth-form-group" style="margin-bottom: 0;">
+            <label for="editUserNovaSenha">Nova Senha (Opcional — deixe em branco para manter a atual)</label>
+            <input type="password" id="editUserNovaSenha" placeholder="Mínimo 6 caracteres (se quiser redefinir)" minlength="6" autocomplete="new-password">
+          </div>
+        </div>
+        <div style="padding: 1rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 0.75rem;">
+          <button type="button" class="btn btn-outline" onclick="authService.fecharModalEditarUsuario()">Cancelar</button>
+          <button type="submit" id="btnSalvarEdicaoUsuario" class="btn btn-primary">Salvar Alterações</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL DE LIXEIRA DE DEMANDAS EXCLUÍDAS (ADMINISTRADOR) -->
+  <div id="modalLixeiraDemandas" class="modal-overlay" onclick="if(event.target===this) fecharModalLixeira()">
+    <div class="modal-card" style="max-width: 1080px; width: 96%;">
+      <div class="card-header" style="background: #334155; color: white;">
+        <h2 style="color: white;"><i data-lucide="trash-2" style="width: 20px; height: 20px;"></i> Lixeira &mdash; Demandas Excluídas</h2>
+        <button type="button" onclick="fecharModalLixeira()" style="background: transparent; border: none; color: white; cursor: pointer;">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+      <div class="card-body" id="conteudoLixeiraDemandas" style="max-height: 65vh; overflow-y: auto;">
+        <!-- Injetado dinamicamente via JS -->
+      </div>
+      <div style="padding: 1rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+        <button type="button" class="btn btn-outline" id="btnEsvaziarLixeira" onclick="esvaziarLixeiraDemandas()" style="color: #dc2626; border-color: #fecaca; display: none;">
+          <i data-lucide="trash" style="width: 15px; height: 15px;"></i> Esvaziar Lixeira Permanentemente
+        </button>
+        <button type="button" class="btn btn-outline" style="margin-left: auto;" onclick="fecharModalLixeira()">Fechar</button>
       </div>
     </div>
   </div>
@@ -3181,9 +3292,56 @@
       if (statusEl) statusEl.innerText = "Salvo automaticamente";
     }
 
+    // HELPERS DE STATUS E LIXEIRA
+    function isDemandaExcluida(d) {
+      const st = (d && d.status ? String(d.status) : "").toLowerCase().trim();
+      return st === "excluída" || st === "excluida";
+    }
+
+    function normalizarDemandaSupabase(d) {
+      if (!d) return d;
+      if (d.data_solicitacao) return d;
+      return {
+        id: d.id,
+        data_solicitacao: d.created_at ? (new Date(d.created_at).toLocaleDateString("pt-BR") + " " + new Date(d.created_at).toLocaleTimeString("pt-BR", {hour: '2-digit', minute: '2-digit'})) : "-",
+        nome_solicitante: d.nome_solicitante,
+        setor_solicitante: d.setor_solicitante,
+        siape: d.siape,
+        email: d.email,
+        categoria: d.categoria,
+        justificativa: d.justificativa,
+        status: d.status || "Cadastrada",
+        total_itens: d.total_itens || (d.itens ? d.itens.length : 0),
+        estimativa_total: Number(d.estimativa_total || 0),
+        itens: d.itens || [],
+        observacoes_admin: d.observacoes_admin || ""
+      };
+    }
+
+    function atualizarBadgesLixeira(qtdLixeira, isAdmin) {
+      const btnHist = document.getElementById("btnAbrirLixeira");
+      const badgeHist = document.getElementById("badgeLixeiraCount");
+      const badgeGestao = document.getElementById("badgeLixeiraGestao");
+      if (badgeHist) badgeHist.textContent = String(qtdLixeira || 0);
+      if (badgeGestao) badgeGestao.textContent = String(qtdLixeira || 0);
+      if (btnHist) btnHist.style.display = isAdmin ? "inline-flex" : "none";
+    }
+
+    function isUsuarioSessaoAdmin() {
+      const usuarioLogado = typeof authService !== "undefined" ? authService.obterSessao() : null;
+      const emailLogado = ((usuarioLogado && usuarioLogado.email) || "").toLowerCase().trim();
+      const ADMINS_LIST = ["felipe.braga@ufjf.br", "josue.ferreira@ufjf.br", "andre.xando@ufjf.br", "felipe.braga", "josue.ferreira", "andre.xando"];
+      return Boolean(
+        (usuarioLogado && usuarioLogado.is_admin === true) ||
+        ADMINS_LIST.includes(emailLogado) ||
+        (typeof authService !== "undefined" && authService.isUsuarioAdmin(usuarioLogado))
+      );
+    }
+
     // STATUS BADGE HELPER
     function getStatusBadgeClass(status) {
       const st = (status || "").toLowerCase();
+      if (st.includes("exclu")) return "status-badge-excluida";
       if (st.includes("analise") || st.includes("análise")) return "status-badge-analise";
       if (st.includes("aprovad")) return "status-badge-aprovada";
       if (st.includes("encaminhad") || st.includes("licitacao") || st.includes("licitação")) return "status-badge-encaminhada";
@@ -3199,8 +3357,7 @@
 
       const usuarioLogado = typeof authService !== "undefined" ? authService.obterSessao() : null;
       const emailLogado = ((usuarioLogado && usuarioLogado.email) || "").toLowerCase().trim();
-      const ADMINS_LIST = ["felipe.braga@ufjf.br", "josue.ferreira@ufjf.br", "andre.xando@ufjf.br", "felipe.braga", "josue.ferreira", "andre.xando"];
-      const isAdminOuSec = (usuarioLogado && usuarioLogado.is_admin === true) || ADMINS_LIST.includes(emailLogado) || (typeof authService !== "undefined" && authService.isUsuarioAdmin(usuarioLogado));
+      const isAdminOuSec = isUsuarioSessaoAdmin();
 
       let sols = [];
 
@@ -3211,23 +3368,9 @@
           const dadosSupabase = await svcDemandas.listarDemandas();
           console.log("✓ Demandas retornadas do Supabase:", dadosSupabase?.length, "isAdmin:", isAdminOuSec);
           if (dadosSupabase && Array.isArray(dadosSupabase)) {
-            sols = dadosSupabase.map(d => ({
-              id: d.id,
-              data_solicitacao: d.created_at ? (new Date(d.created_at).toLocaleDateString("pt-BR") + " " + new Date(d.created_at).toLocaleTimeString("pt-BR", {hour: '2-digit', minute: '2-digit'})) : "-",
-              nome_solicitante: d.nome_solicitante,
-              setor_solicitante: d.setor_solicitante,
-              siape: d.siape,
-              email: d.email,
-              categoria: d.categoria,
-              justificativa: d.justificativa,
-              status: d.status || "Cadastrada",
-              total_itens: d.total_itens || (d.itens ? d.itens.length : 0),
-              estimativa_total: Number(d.estimativa_total || 0),
-              itens: d.itens || [],
-              observacoes_admin: d.observacoes_admin || ""
-            }));
+            sols = dadosSupabase.map(normalizarDemandaSupabase);
 
-            // Atualiza cache local
+            // Atualiza cache local completo (incluindo lixeira para o modal de Lixeira)
             localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(sols));
           }
         } catch (e) {
@@ -3256,16 +3399,22 @@
         }
       }
 
+      const solsLixeira = sols.filter(isDemandaExcluida);
+      atualizarBadgesLixeira(solsLixeira.length, isAdminOuSec);
+
+      // Filtra fora as demandas na Lixeira
+      let solsAtivas = sols.filter(s => !isDemandaExcluida(s));
+
       // Se não for administrador, filtra apenas as próprias demandas cadastradas
       if (!isAdminOuSec && usuarioLogado && usuarioLogado.email) {
         const siapeLogado = (usuarioLogado.siape || "").trim();
-        sols = sols.filter(s => 
+        solsAtivas = solsAtivas.filter(s =>
           (s.email && s.email.toLowerCase().trim() === emailLogado) ||
           (siapeLogado && s.siape && s.siape.trim() === siapeLogado)
         );
       }
 
-      if (!sols || sols.length === 0) {
+      if (!solsAtivas || solsAtivas.length === 0) {
         tbody.innerHTML = `
           <tr>
             <td colspan="8" class="empty-state">
@@ -3278,7 +3427,7 @@
         return;
       }
 
-      tbody.innerHTML = sols.map(s => {
+      tbody.innerHTML = solsAtivas.map(s => {
         const badgeClass = getStatusBadgeClass(s.status);
         return `
         <tr>
@@ -3306,7 +3455,7 @@
                 <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #d97706; border-color: #fde68a;" onclick="abrirModalStatusDemanda(${s.id}, '${escapeHtml(s.status)}', '${escapeHtml(s.observacoes_admin || '')}')" title="Alterar status administrativo">
                   <i data-lucide="tag" style="width: 12px; height: 12px;"></i> Status
                 </button>
-                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #dc2626; border-color: #fecaca;" onclick="excluirSolicitacaoDemanda(${s.id})" title="Excluir demanda permanentemente (Administrador)">
+                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #dc2626; border-color: #fecaca;" onclick="excluirSolicitacaoDemanda(${s.id})" title="Mover demanda para a Lixeira (Administrador)">
                   <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i> Excluir
                 </button>
               ` : ''}
@@ -3391,9 +3540,9 @@
 
         if (!sol) {
           const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
-          sol = historicoLocal.find(s => s.id === id);
-        solicitacaoVisualizadaAtual = sol;
+          sol = historicoLocal.find(s => String(s.id) === String(id));
         }
+        solicitacaoVisualizadaAtual = sol;
 
         if (!sol) {
           mostrarToast("Solicitação não encontrada.", "error");
@@ -3480,14 +3629,16 @@
           </div>
         `;
 
+        const isAdmin = isUsuarioSessaoAdmin();
+        const naLixeira = isDemandaExcluida(sol);
+        const btnEditarModal = document.getElementById("btnModalEditar");
+        const btnEnviarModal = document.getElementById("btnModalEnviar");
         const btnExcluirModal = document.getElementById("btnModalExcluir");
-        if (btnExcluirModal) {
-          const usuarioLogado = typeof authService !== "undefined" ? authService.obterSessao() : null;
-          const emailLogado = ((usuarioLogado && usuarioLogado.email) || "").toLowerCase().trim();
-          const ADMINS_LIST = ["felipe.braga@ufjf.br", "josue.ferreira@ufjf.br", "andre.xando@ufjf.br", "felipe.braga", "josue.ferreira", "andre.xando"];
-          const isAdmin = (usuarioLogado && usuarioLogado.is_admin === true) || ADMINS_LIST.includes(emailLogado) || (typeof authService !== "undefined" && authService.isUsuarioAdmin(usuarioLogado));
-          btnExcluirModal.style.display = isAdmin ? "inline-flex" : "none";
-        }
+        const btnRestaurarModal = document.getElementById("btnModalRestaurar");
+        if (btnEditarModal) btnEditarModal.style.display = naLixeira ? "none" : "inline-flex";
+        if (btnEnviarModal) btnEnviarModal.style.display = naLixeira ? "none" : "inline-flex";
+        if (btnExcluirModal) btnExcluirModal.style.display = (!naLixeira && isAdmin) ? "inline-flex" : "none";
+        if (btnRestaurarModal) btnRestaurarModal.style.display = (naLixeira && isAdmin) ? "inline-flex" : "none";
 
         document.getElementById("modalDetalhes").classList.add("open");
         lucide.createIcons();
@@ -4005,7 +4156,7 @@
         try {
           const dadosSup = await svcDemandas.listarDemandas();
           if (dadosSup && Array.isArray(dadosSup)) {
-            demandas = dadosSup;
+            demandas = dadosSup.map(normalizarDemandaSupabase);
             localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(demandas));
           }
         } catch (e) {
@@ -4021,15 +4172,17 @@
         }
       }
 
+      atualizarBadgesLixeira(demandas.filter(isDemandaExcluida).length, isUsuarioSessaoAdmin());
       renderizarPainelGestao(demandas);
     }
 
     function renderizarPainelGestao(demandas) {
       if (!demandas) demandas = [];
+      const demandasAtivas = demandas.filter(d => !isDemandaExcluida(d));
 
-      const totalDemandas = demandas.length;
-      const totalOrcamento = demandas.reduce((acc, d) => acc + Number(d.estimativa_total || 0), 0);
-      const totalItens = demandas.reduce((acc, d) => acc + Number(d.total_itens || (d.itens ? d.itens.length : 0)), 0);
+      const totalDemandas = demandasAtivas.length;
+      const totalOrcamento = demandasAtivas.reduce((acc, d) => acc + Number(d.estimativa_total || 0), 0);
+      const totalItens = demandasAtivas.reduce((acc, d) => acc + Number(d.total_itens || (d.itens ? d.itens.length : 0)), 0);
 
       // Status aggregation
       let aprovadasCount = 0;
@@ -4041,7 +4194,7 @@
       // Itens aggregation
       const itensMap = {};
 
-      demandas.forEach(d => {
+      demandasAtivas.forEach(d => {
         const st = (d.status || "Cadastrada").toLowerCase();
         if (st.includes("aprovad")) aprovadasCount++;
         else if (st.includes("analise") || st.includes("análise")) analiseCount++;
@@ -4168,7 +4321,7 @@
       // 3. Última Demanda
       const badgeStatusUltimaDemanda = document.getElementById("badgeStatusUltimaDemanda");
       const conteudoUltimaDemanda = document.getElementById("conteudoUltimaDemanda");
-      const ultima = demandas.length > 0 ? demandas[0] : null;
+      const ultima = demandasAtivas.length > 0 ? demandasAtivas[0] : null;
 
       if (conteudoUltimaDemanda) {
         if (!ultima) {
@@ -4256,6 +4409,8 @@
         demandas = [];
       }
 
+      demandas = demandas.filter(d => !isDemandaExcluida(d));
+
       if (!demandas || demandas.length === 0) {
         mostrarToast("Nenhuma demanda registrada para exportar.", "warning");
         return;
@@ -4341,7 +4496,7 @@
     // EDITAR UMA DEMANDA JÁ CADASTRADA
     function editarSolicitacao(id) {
       const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
-      const sol = historicoLocal.find(s => s.id === id);
+      const sol = historicoLocal.find(s => String(s.id) === String(id));
       if (!sol) {
         mostrarToast("Solicitação não encontrada para edição.", "error");
         return;
@@ -4351,7 +4506,8 @@
 
       // Preenche os campos do cabeçalho
       document.getElementById("nomeSolicitante").value = sol.nome_solicitante || "";
-      document.getElementById("setorSolicitante").value = sol.setor_solicitante || "";
+      const setorCompat = sol.setor_solicitante === "Auxiliar de Laboratório" ? "Laboratórios" : (sol.setor_solicitante || "");
+      document.getElementById("setorSolicitante").value = setorCompat;
       document.getElementById("siape").value = sol.siape || "";
       document.getElementById("email").value = sol.email || "";
       if (sol.categoria) document.getElementById("categoria").value = sol.categoria;
@@ -4488,41 +4644,43 @@
     async function excluirSolicitacaoDemanda(id) {
       if (!id) return;
 
-      const usuarioLogado = typeof authService !== "undefined" ? authService.obterSessao() : null;
-      const emailLogado = ((usuarioLogado && usuarioLogado.email) || "").toLowerCase().trim();
-      const ADMINS_LIST = ["felipe.braga@ufjf.br", "josue.ferreira@ufjf.br", "andre.xando@ufjf.br", "felipe.braga", "josue.ferreira", "andre.xando"];
-      const isAdmin = (usuarioLogado && usuarioLogado.is_admin === true) || ADMINS_LIST.includes(emailLogado) || (typeof authService !== "undefined" && authService.isUsuarioAdmin(usuarioLogado));
-
-      if (!isAdmin) {
+      if (!isUsuarioSessaoAdmin()) {
         mostrarToast("Apenas administradores podem excluir demandas do sistema.", "error");
         return;
       }
 
-      const confirmou = confirm(`Atenção, Administrador!\n\nTem certeza de que deseja EXCLUIR DEFINITIVAMENTE a Demanda nº #${id}?\n\nEsta ação apagará a demanda do banco de dados na nuvem (Supabase) e não poderá ser desfeita.`);
+      const confirmou = confirm(`Deseja mover a Demanda nº #${id} para a Lixeira?\n\nEla ficará oculta das listagens e relatórios, mas poderá ser restaurada ou excluída definitivamente na Lixeira.`);
       if (!confirmou) return;
 
-      mostrarToast(`Excluindo Demanda nº #${id}...`, "info");
+      mostrarToast(`Movendo Demanda nº #${id} para a Lixeira...`, "info");
 
-      // 1. Excluir do Supabase e validar confirmação real do servidor
+      // 1. Mover para Lixeira no Supabase (status = "Excluída") e validar confirmação real
       const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
-      let excluiuNoSupabase = false;
+      let moveuNoSupabase = false;
       if (svcDemandas) {
         try {
-          excluiuNoSupabase = Boolean(await svcDemandas.excluirDemanda(id));
+          if (typeof svcDemandas.moverParaLixeira === "function") {
+            moveuNoSupabase = Boolean(await svcDemandas.moverParaLixeira(id));
+          } else {
+            moveuNoSupabase = Boolean(await svcDemandas.atualizarStatus(id, "Excluída", null));
+          }
         } catch (e) {
-          console.warn("Aviso ao excluir do Supabase:", e);
+          console.warn("Aviso ao mover demanda para a Lixeira no Supabase:", e);
         }
-        if (!excluiuNoSupabase) {
-          mostrarToast(`Não foi possível excluir a Demanda nº #${id} no servidor (Supabase). Verifique sua conexão e tente novamente.`, "error");
+        if (!moveuNoSupabase) {
+          mostrarToast(`Não foi possível mover a Demanda nº #${id} para a Lixeira no servidor (Supabase). Verifique sua conexão e tente novamente.`, "error");
           return;
         }
       }
 
-      // 2. Excluir do cache local
+      // 2. Atualizar status no cache local
       try {
         const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
-        const novoHistorico = historicoLocal.filter(s => String(s.id) !== String(id));
-        localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(novoHistorico));
+        const idx = historicoLocal.findIndex(s => String(s.id) === String(id));
+        if (idx !== -1) {
+          historicoLocal[idx].status = "Excluída";
+          localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(historicoLocal));
+        }
       } catch (e) {}
 
       // Se o modal de visualização estiver aberto para esta demanda, fechar
@@ -4530,8 +4688,11 @@
         fecharModal();
       }
 
-      mostrarToast(`✓ Demanda nº #${id} excluída com sucesso!`, "success");
+      mostrarToast(`🗑️ Demanda nº #${id} movida para a Lixeira.`, "success");
       await carregarHistoricoSolicitacoes();
+      if (document.getElementById("abaGestao")?.style.display !== "none") {
+        await carregarPainelGestao();
+      }
     }
 
     function excluirSolicitacaoDoModal() {
@@ -4539,6 +4700,239 @@
         const id = solicitacaoVisualizadaAtual.id;
         excluirSolicitacaoDemanda(id);
       }
+    }
+
+    async function restaurarSolicitacaoDoModal() {
+      if (solicitacaoVisualizadaAtual) {
+        const id = solicitacaoVisualizadaAtual.id;
+        await restaurarDemandaDaLixeira(id);
+      }
+    }
+
+    async function abrirModalLixeira() {
+      if (!isUsuarioSessaoAdmin()) {
+        mostrarToast("Apenas administradores têm acesso à Lixeira.", "error");
+        return;
+      }
+      const modal = document.getElementById("modalLixeiraDemandas");
+      if (!modal) return;
+      modal.classList.add("open", "show");
+      modal.style.display = "flex";
+      await carregarListaLixeira();
+    }
+
+    function fecharModalLixeira() {
+      const modal = document.getElementById("modalLixeiraDemandas");
+      if (modal) {
+        modal.classList.remove("open", "show");
+        modal.style.display = "";
+      }
+    }
+
+    async function carregarListaLixeira() {
+      const container = document.getElementById("conteudoLixeiraDemandas");
+      const btnEsvaziar = document.getElementById("btnEsvaziarLixeira");
+      if (!container) return;
+
+      container.innerHTML = `<div style="text-align:center; padding: 2rem; color: #64748b;">Carregando demandas na Lixeira...</div>`;
+
+      let todas = [];
+      const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+      if (svcDemandas) {
+        try {
+          const dadosSup = await svcDemandas.listarDemandas();
+          if (dadosSup && Array.isArray(dadosSup)) {
+            todas = dadosSup.map(normalizarDemandaSupabase);
+            localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(todas));
+          }
+        } catch (e) {
+          console.warn("Falha ao buscar demandas para a Lixeira:", e);
+        }
+      }
+
+      if (todas.length === 0) {
+        try {
+          todas = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
+        } catch (e) {
+          todas = [];
+        }
+      }
+
+      const excluidas = todas.filter(isDemandaExcluida);
+      atualizarBadgesLixeira(excluidas.length, isUsuarioSessaoAdmin());
+
+      if (btnEsvaziar) {
+        btnEsvaziar.style.display = excluidas.length > 0 ? "inline-flex" : "none";
+      }
+
+      if (excluidas.length === 0) {
+        container.innerHTML = `
+          <div style="text-align:center; padding: 3rem 1rem; color: #64748b;">
+            <i data-lucide="trash-2" style="width: 44px; height: 44px; opacity: 0.4; display: inline-block; margin-bottom: 0.5rem;"></i>
+            <p style="font-size: 0.95rem; font-weight: 600;">A Lixeira está vazia.</p>
+            <p style="font-size: 0.82rem; margin-top: 4px;">Demandas excluídas ficam armazenadas aqui para recuperação ou remoção definitiva.</p>
+          </div>
+        `;
+        if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons();
+        return;
+      }
+
+      container.innerHTML = `
+        <div class="items-table-wrapper" style="margin-top: 0;">
+          <table class="items-table">
+            <thead>
+              <tr>
+                <th style="width: 55px;">Nº</th>
+                <th style="width: 120px;">Data/Hora</th>
+                <th>Solicitante</th>
+                <th>Departamento / Setor</th>
+                <th style="width: 75px; text-align: center;">Itens</th>
+                <th style="width: 115px; text-align: right;">Estimativa</th>
+                <th style="text-align: center; width: 250px;">Ações</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${excluidas.map(s => `
+                <tr>
+                  <td style="font-weight: 700; color: #475569;">#${s.id}</td>
+                  <td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(s.data_solicitacao || "")}</td>
+                  <td>
+                    <strong>${escapeHtml(s.nome_solicitante)}</strong>
+                    <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(s.email)} &bull; SIAPE: ${escapeHtml(s.siape)}</div>
+                  </td>
+                  <td><span class="badge badge-subelem">${escapeHtml(s.setor_solicitante)}</span></td>
+                  <td style="text-align: center; font-weight: 600;">${s.total_itens || (s.itens ? s.itens.length : 0)}</td>
+                  <td style="text-align: right; font-weight: 700; color: #475569;">${formatarMoeda(s.estimativa_total || 0)}</td>
+                  <td style="text-align: center; white-space: nowrap;">
+                    <div style="display: inline-flex; gap: 0.35rem; align-items: center;">
+                      <button type="button" class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem;" onclick="abrirDetalhesSolicitacao(${s.id})" title="Visualizar demanda">
+                        <i data-lucide="eye" style="width: 12px; height: 12px;"></i> Ver
+                      </button>
+                      <button type="button" class="btn btn-success" style="padding: 0.25rem 0.5rem; font-size: 0.72rem; background: #059669; border-color: #059669;" onclick="restaurarDemandaDaLixeira(${s.id})" title="Restaurar demanda para listagem ativa">
+                        <i data-lucide="rotate-ccw" style="width: 12px; height: 12px;"></i> Restaurar
+                      </button>
+                      <button type="button" class="btn btn-outline" style="padding: 0.25rem 0.5rem; font-size: 0.72rem; color: #dc2626; border-color: #fecaca;" onclick="excluirDefinitivamenteDaLixeira(${s.id})" title="Excluir definitivamente do banco de dados">
+                        <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i> Apagar
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+      if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons();
+    }
+
+    async function restaurarDemandaDaLixeira(id) {
+      if (!id || !isUsuarioSessaoAdmin()) return;
+      if (!confirm(`Deseja restaurar a Demanda nº #${id} da Lixeira?\n\nEla voltará com o status "Cadastrada" para as listagens e indicadores.`)) return;
+
+      const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+      let restaurou = false;
+      if (svcDemandas) {
+        try {
+          if (typeof svcDemandas.restaurarDemanda === "function") {
+            restaurou = Boolean(await svcDemandas.restaurarDemanda(id));
+          } else {
+            restaurou = Boolean(await svcDemandas.atualizarStatus(id, "Cadastrada", null));
+          }
+        } catch (e) {
+          console.warn("Erro ao restaurar demanda:", e);
+        }
+        if (!restaurou) {
+          mostrarToast(`Não foi possível restaurar a Demanda nº #${id} no servidor.`, "error");
+          return;
+        }
+      }
+
+      try {
+        const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
+        const idx = historicoLocal.findIndex(s => String(s.id) === String(id));
+        if (idx !== -1) {
+          historicoLocal[idx].status = "Cadastrada";
+          localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(historicoLocal));
+        }
+      } catch (e) {}
+
+      if (solicitacaoVisualizadaAtual && String(solicitacaoVisualizadaAtual.id) === String(id)) {
+        fecharModal();
+      }
+
+      mostrarToast(`✓ Demanda nº #${id} restaurada com sucesso!`, "success");
+      await carregarListaLixeira();
+      await carregarHistoricoSolicitacoes();
+      if (document.getElementById("abaGestao")?.style.display !== "none") {
+        await carregarPainelGestao();
+      }
+    }
+
+    async function excluirDefinitivamenteDaLixeira(id) {
+      if (!id || !isUsuarioSessaoAdmin()) return;
+      if (!confirm(`ATENÇÃO!\n\nDeseja EXCLUIR DEFINITIVAMENTE a Demanda nº #${id} do banco de dados?\n\nEsta ação NÃO poderá ser desfeita.`)) return;
+
+      const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+      let excluiu = false;
+      if (svcDemandas) {
+        try {
+          excluiu = Boolean(await svcDemandas.excluirDemanda(id));
+        } catch (e) {
+          console.warn("Erro ao excluir definitivamente:", e);
+        }
+        if (!excluiu) {
+          mostrarToast(`Não foi possível apagar definitivamente a Demanda nº #${id}.`, "error");
+          return;
+        }
+      }
+
+      try {
+        const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
+        localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(historicoLocal.filter(s => String(s.id) !== String(id))));
+      } catch (e) {}
+
+      mostrarToast(`✓ Demanda nº #${id} excluída definitivamente.`, "success");
+      await carregarListaLixeira();
+      await carregarHistoricoSolicitacoes();
+    }
+
+    async function esvaziarLixeiraDemandas() {
+      if (!isUsuarioSessaoAdmin()) return;
+      const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
+      const naLixeira = historicoLocal.filter(isDemandaExcluida);
+      if (naLixeira.length === 0) return;
+
+      if (!confirm(`ATENÇÃO!\n\nDeseja excluir DEFINITIVAMENTE todas as ${naLixeira.length} demandas da Lixeira?\n\nEssa ação NÃO poderá ser desfeita.`)) return;
+
+      const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+      let falhas = 0;
+      const idsRemovidos = new Set();
+
+      for (const item of naLixeira) {
+        let ok = true;
+        if (svcDemandas) {
+          ok = Boolean(await svcDemandas.excluirDemanda(item.id));
+        }
+        if (ok) {
+          idsRemovidos.add(String(item.id));
+        } else {
+          falhas++;
+        }
+      }
+
+      try {
+        const atualizado = historicoLocal.filter(s => !idsRemovidos.has(String(s.id)));
+        localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(atualizado));
+      } catch (e) {}
+
+      if (falhas > 0) {
+        mostrarToast(`Lixeira parcialmente esvaziada (${falhas} falha(s) no servidor).`, "error");
+      } else {
+        mostrarToast("✓ Lixeira esvaziada definitivamente!", "success");
+      }
+
+      await carregarListaLixeira();
+      await carregarHistoricoSolicitacoes();
     }
 
   </script>

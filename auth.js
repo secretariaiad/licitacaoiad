@@ -23,6 +23,38 @@ const authService = {
     "andre.xando@ufjf.br"
   ],
 
+  CARGOS_OFICIAIS: [
+    "Docente",
+    "Técnico Administrativo",
+    "Auxiliar de Laboratório",
+    "Secretaria",
+    "Coordenação",
+    "Direção",
+    "Administrador",
+    "Bolsista",
+    "Estagiário",
+    "Outro"
+  ],
+
+  SETORES_OFICIAIS: [
+    "Direção do IAD",
+    "Secretaria do IAD",
+    "Departamento de Artes",
+    "Departamento de Música",
+    "Coordenação - Bacharelado em Design",
+    "Coordenação - Bacharelado em Cinema e Audiovisual",
+    "Coordenação - Bacharelado em Música",
+    "Coordenação - Bacharelado em Artes Visuais",
+    "Coordenação - Bacharelado em Moda",
+    "Coordenação - Licenciatura em Artes Visuais",
+    "Coordenação - Licenciatura em Música",
+    "Laboratórios",
+    "T.I",
+    "Outro"
+  ],
+
+  _usuariosModeracaoCache: [],
+
   // Usuários padrão da equipe do IAD / UFJF
   DEFAULT_USERS: [
     {
@@ -878,6 +910,8 @@ const authService = {
         return (a.nome || "").localeCompare(b.nome || "");
       });
 
+      this._usuariosModeracaoCache = usuarios;
+
       let html = `
         <table class="tabela-moderacao">
           <thead>
@@ -945,6 +979,9 @@ const authService = {
             <td>${u.cargo || "-"} &bull; ${u.setor || "-"}</td>
             <td><span class="status-pill ${badgeClass}">${statusLabel}</span></td>
             <td style="text-align: center; white-space: nowrap;">
+              <button type="button" class="btn-mod-action btn-mod-edit" onclick="authService.abrirModalEditarUsuario('${String(u.id || u.email).replace(/'/g, "\\'")}')" title="Editar dados cadastrais do usuário">
+                ✏️ Editar
+              </button>
               ${u.status !== "aprovado" ? `
                 <button type="button" class="btn-mod-action btn-mod-approve" onclick="authService.executarAprovacao('${u.id || u.email}')" title="Aprovar Usuário">✓ Aprovar</button>
               ` : ''}
@@ -1099,6 +1136,349 @@ const authService = {
     await this.rejeitarUsuario(id);
     await this.carregarListaModeracao();
     await this.verificarPendenciasHeader();
+  },
+
+  _escapeHtml(str) {
+    if (!str) return "";
+    return String(str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  },
+
+  abrirModalEditarUsuario(userId) {
+    const lista = Array.isArray(this._usuariosModeracaoCache) ? this._usuariosModeracaoCache : [];
+    const u = lista.find(x =>
+      (x.id !== undefined && String(x.id) === String(userId)) ||
+      (x.email && String(x.email).toLowerCase().trim() === String(userId).toLowerCase().trim())
+    );
+    if (!u) {
+      if (typeof mostrarToast === "function") {
+        mostrarToast("Usuário não encontrado na lista. Atualize a janela e tente novamente.", "error");
+      }
+      return;
+    }
+
+    const modal = document.getElementById("modalEditarUsuario");
+    if (!modal) return;
+
+    const usuarioLogado = this.obterSessao();
+    const emailLogado = ((usuarioLogado && usuarioLogado.email) || "").toLowerCase().trim();
+    const adminEmails = (this.ADMIN_EMAILS || this.ADMINS || []).map(e => (e || "").toLowerCase().trim());
+    const uEmail = (u.email || "").toLowerCase().trim();
+    const isSuperAdminFixo = adminEmails.includes(uEmail);
+    const isEuMesmo = Boolean(emailLogado && emailLogado === uEmail);
+    const protegido = isSuperAdminFixo || isEuMesmo;
+
+    document.getElementById("editUserId").value = u.id || u.email || "";
+    document.getElementById("editUserNome").value = u.nome || "";
+    document.getElementById("editUserEmail").value = u.email || "";
+    document.getElementById("editUserSiape").value = u.siape || "";
+    document.getElementById("editUserNovaSenha").value = "";
+
+    // Preenche Função / Cargo
+    const selCargo = document.getElementById("editUserCargo");
+    if (selCargo) {
+      const cargoAtual = (u.cargo || "").trim();
+      const opcoesCargo = [...this.CARGOS_OFICIAIS];
+      let htmlCargo = "";
+      if (cargoAtual && !opcoesCargo.includes(cargoAtual)) {
+        htmlCargo += `<option value="${this._escapeHtml(cargoAtual)}">${this._escapeHtml(cargoAtual)} (atual)</option>`;
+      }
+      htmlCargo += opcoesCargo.map(c => `<option value="${this._escapeHtml(c)}">${this._escapeHtml(c)}</option>`).join("");
+      selCargo.innerHTML = htmlCargo;
+      selCargo.value = cargoAtual || "Docente";
+    }
+
+    // Preenche Departamento / Setor
+    const selSetor = document.getElementById("editUserSetor");
+    if (selSetor) {
+      const setorAtual = (u.setor || "").trim();
+      const opcoesSetor = [...this.SETORES_OFICIAIS];
+      let htmlSetor = "";
+      if (setorAtual && !opcoesSetor.includes(setorAtual)) {
+        htmlSetor += `<option value="${this._escapeHtml(setorAtual)}">${this._escapeHtml(setorAtual)} (atual)</option>`;
+      }
+      htmlSetor += opcoesSetor.map(s => `<option value="${this._escapeHtml(s)}">${this._escapeHtml(s)}</option>`).join("");
+      selSetor.innerHTML = htmlSetor;
+      selSetor.value = setorAtual || "Secretaria do IAD";
+    }
+
+    const selStatus = document.getElementById("editUserStatus");
+    if (selStatus) {
+      selStatus.value = u.status || "aprovado";
+      selStatus.disabled = protegido;
+    }
+
+    const chkAdmin = document.getElementById("editUserIsAdmin");
+    if (chkAdmin) {
+      chkAdmin.checked = this.isUsuarioAdmin(u);
+      chkAdmin.disabled = protegido;
+    }
+
+    const hint = document.getElementById("editUserProtecaoHint");
+    if (hint) {
+      hint.style.display = protegido ? "block" : "none";
+    }
+
+    const alertBox = document.getElementById("editUserAlert");
+    if (alertBox) {
+      alertBox.style.display = "none";
+      alertBox.innerHTML = "";
+    }
+
+    modal.classList.add("open", "show");
+    modal.style.display = "flex";
+    if (window.lucide && typeof window.lucide.createIcons === "function") {
+      window.lucide.createIcons();
+    }
+  },
+
+  fecharModalEditarUsuario() {
+    const modal = document.getElementById("modalEditarUsuario");
+    if (modal) {
+      modal.classList.remove("open", "show");
+      modal.style.display = "";
+    }
+  },
+
+  async atualizarDadosUsuario(userId, novosDados) {
+    if (!userId) return { sucesso: false, erro: "Identificador do usuário ausente." };
+
+    const nome = (novosDados.nome || "").trim();
+    const email = (novosDados.email || "").trim().toLowerCase();
+    const siape = (novosDados.siape || "").trim();
+    const cargo = (novosDados.cargo || "").trim();
+    const setor = (novosDados.setor || "").trim();
+    const status = (novosDados.status || "aprovado").trim();
+    const isAdmin = Boolean(novosDados.is_admin);
+    const novaSenha = (novosDados.novaSenha || "").trim();
+
+    if (!nome || !email || !siape || !cargo || !setor) {
+      return { sucesso: false, erro: "Preencha todos os campos obrigatórios (Nome, E-mail, SIAPE, Função/Cargo e Setor)." };
+    }
+
+    if (novaSenha && novaSenha.length < 6) {
+      return { sucesso: false, erro: "A nova senha deve ter pelo menos 6 caracteres." };
+    }
+
+    const novaSenhaHash = novaSenha ? await this.hashSenha(novaSenha) : null;
+    const supUrl = window.SUPABASE_URL || "https://ctjntgierhsjxuwkiyzz.supabase.co";
+    const supKey = window.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN0am50Z2llcmhzanh1d2tpeXp6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwNDA3NzQsImV4cCI6MjA4NDYxNjc3NH0.NnEUMEQkhJXV2816-h2k1ElhjmkSWJ-mYfnu_hs8CL8";
+
+    let atualizadoNoSupabase = false;
+    let registroAtualizado = null;
+    let emailAnterior = null;
+
+    // 1. REST direto via GET + POST ?on_conflict=id (sem PATCH)
+    try {
+      const campoBusca = String(userId).includes("@") ? "email" : "id";
+      const respGet = await fetch(`${supUrl}/rest/v1/secretaria_usuarios?${campoBusca}=eq.${encodeURIComponent(userId)}&limit=1`, {
+        headers: {
+          'apikey': supKey,
+          'Authorization': `Bearer ${supKey}`
+        }
+      });
+
+      if (respGet.ok) {
+        const users = await respGet.json();
+        if (Array.isArray(users) && users.length > 0) {
+          emailAnterior = (users[0].email || "").toLowerCase().trim();
+          const userAtual = {
+            ...users[0],
+            nome,
+            email,
+            siape,
+            cargo,
+            setor,
+            status,
+            is_admin: isAdmin,
+            updated_at: new Date().toISOString()
+          };
+          if (novaSenhaHash) {
+            userAtual.senha_hash = novaSenhaHash;
+          }
+
+          const respPost = await fetch(`${supUrl}/rest/v1/secretaria_usuarios?on_conflict=id`, {
+            method: 'POST',
+            headers: {
+              'apikey': supKey,
+              'Authorization': `Bearer ${supKey}`,
+              'Content-Type': 'application/json',
+              'Prefer': 'resolution=merge-duplicates,return=representation'
+            },
+            body: JSON.stringify([userAtual])
+          });
+
+          const postText = await respPost.text();
+          if (respPost.status === 409 || (postText && postText.includes("23505"))) {
+            return { sucesso: false, erro: "Já existe outro usuário cadastrado com este E-mail ou SIAPE." };
+          }
+          if (respPost.ok) {
+            atualizadoNoSupabase = true;
+            if (postText) {
+              try {
+                const parsed = JSON.parse(postText);
+                registroAtualizado = Array.isArray(parsed) && parsed.length > 0 ? parsed[0] : userAtual;
+              } catch (e) {
+                registroAtualizado = userAtual;
+              }
+            } else {
+              registroAtualizado = userAtual;
+            }
+          } else {
+            console.warn("POST upsert em atualizarDadosUsuario retornou status:", respPost.status, postText);
+          }
+        }
+      } else {
+        console.warn("GET em atualizarDadosUsuario retornou status:", respGet.status);
+      }
+    } catch (e) {
+      console.warn("Falha no REST direto em atualizarDadosUsuario:", e);
+    }
+
+    // 2. Fallback via SDK Supabase (GET + upsert, sem PATCH)
+    if (!atualizadoNoSupabase && window.supabaseClient) {
+      try {
+        let queryBusca = window.supabaseClient.from("secretaria_usuarios").select("*");
+        if (String(userId).includes("@")) {
+          queryBusca = queryBusca.eq("email", userId);
+        } else {
+          queryBusca = queryBusca.eq("id", userId);
+        }
+        const { data: users, error: errBusca } = await queryBusca.limit(1);
+        if (!errBusca && Array.isArray(users) && users.length > 0) {
+          emailAnterior = emailAnterior || (users[0].email || "").toLowerCase().trim();
+          const userAtual = {
+            ...users[0],
+            nome,
+            email,
+            siape,
+            cargo,
+            setor,
+            status,
+            is_admin: isAdmin,
+            updated_at: new Date().toISOString()
+          };
+          if (novaSenhaHash) {
+            userAtual.senha_hash = novaSenhaHash;
+          }
+
+          const { data: upserted, error: errUpsert } = await window.supabaseClient
+            .from("secretaria_usuarios")
+            .upsert([userAtual], { onConflict: "id" })
+            .select();
+
+          if (errUpsert) {
+            if (errUpsert.code === "23505") {
+              return { sucesso: false, erro: "Já existe outro usuário cadastrado com este E-mail ou SIAPE." };
+            }
+            console.warn("Erro no upsert via SDK em atualizarDadosUsuario:", errUpsert);
+          } else {
+            atualizadoNoSupabase = true;
+            registroAtualizado = Array.isArray(upserted) && upserted.length > 0 ? upserted[0] : userAtual;
+          }
+        }
+      } catch (e) {
+        console.error("Exceção ao atualizar usuário via SDK:", e);
+      }
+    }
+
+    if (!atualizadoNoSupabase || !registroAtualizado) {
+      return {
+        sucesso: false,
+        erro: "Não foi possível salvar os dados do usuário no servidor. Verifique sua conexão e tente novamente."
+      };
+    }
+
+    // 3. Atualiza cache local e sessão ativa (se o próprio usuário logado foi editado)
+    const locais = this._obterUsuariosLocais();
+    const idxLocal = locais.findIndex(u =>
+      (registroAtualizado.id && String(u.id) === String(registroAtualizado.id)) ||
+      (emailAnterior && u.email && u.email.toLowerCase().trim() === emailAnterior) ||
+      (u.email && u.email.toLowerCase().trim() === email)
+    );
+    if (idxLocal !== -1) {
+      locais[idxLocal] = { ...locais[idxLocal], ...registroAtualizado };
+    } else {
+      locais.push(registroAtualizado);
+    }
+    this._salvarUsuariosLocais(locais);
+
+    const sessao = this.obterSessao();
+    if (sessao && (
+      (registroAtualizado.id && String(sessao.id) === String(registroAtualizado.id)) ||
+      (emailAnterior && sessao.email && sessao.email.toLowerCase().trim() === emailAnterior)
+    )) {
+      this.salvarSessao(registroAtualizado);
+      this.atualizarInterfaceUsuario();
+    }
+
+    return { sucesso: true, usuario: registroAtualizado };
+  },
+
+  async salvarEdicaoUsuario(event) {
+    if (event) event.preventDefault();
+
+    const userId = document.getElementById("editUserId")?.value;
+    const nome = document.getElementById("editUserNome")?.value || "";
+    const email = document.getElementById("editUserEmail")?.value || "";
+    const siape = document.getElementById("editUserSiape")?.value || "";
+    const cargo = document.getElementById("editUserCargo")?.value || "";
+    const setor = document.getElementById("editUserSetor")?.value || "";
+    const status = document.getElementById("editUserStatus")?.value || "aprovado";
+    const isAdmin = Boolean(document.getElementById("editUserIsAdmin")?.checked);
+    const novaSenha = document.getElementById("editUserNovaSenha")?.value || "";
+    const alertBox = document.getElementById("editUserAlert");
+    const btnSalvar = document.getElementById("btnSalvarEdicaoUsuario");
+
+    if (alertBox) {
+      alertBox.style.display = "none";
+      alertBox.innerHTML = "";
+    }
+    if (btnSalvar) {
+      btnSalvar.disabled = true;
+      btnSalvar.textContent = "Salvando...";
+    }
+
+    try {
+      const res = await this.atualizarDadosUsuario(userId, {
+        nome,
+        email,
+        siape,
+        cargo,
+        setor,
+        status,
+        is_admin: isAdmin,
+        novaSenha
+      });
+
+      if (res.sucesso) {
+        this.fecharModalEditarUsuario();
+        if (typeof mostrarToast === "function") {
+          mostrarToast("✓ Dados do usuário atualizados com sucesso!", "success");
+        }
+        await this.carregarListaModeracao();
+        await this.verificarPendenciasHeader();
+      } else {
+        const msg = res.erro || "Erro ao atualizar dados do usuário.";
+        if (alertBox) {
+          alertBox.className = "auth-alert auth-alert-error";
+          alertBox.innerHTML = `<span>❌</span><div>${this._escapeHtml(msg)}</div>`;
+          alertBox.style.display = "flex";
+        }
+        if (typeof mostrarToast === "function") {
+          mostrarToast(msg, "error");
+        }
+      }
+    } finally {
+      if (btnSalvar) {
+        btnSalvar.disabled = false;
+        btnSalvar.textContent = "Salvar Alterações";
+      }
+    }
   }
 };
 
