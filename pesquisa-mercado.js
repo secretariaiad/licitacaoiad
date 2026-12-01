@@ -35,6 +35,7 @@ const pesquisaMercadoService = {
     snapshotDivergente: false,
     tabelaSupabaseAusente: false,
     proxyDesatualizado: false,
+    ultimoErroGeral: "",
     consultando: false,
     itens: [],
     itemExpandidoIdx: null,
@@ -426,46 +427,75 @@ const pesquisaMercadoService = {
     return /^\d{3,10}$/.test(s);
   },
 
-  obterUrlProxy() {
-    const custom = typeof localStorage !== "undefined" ? localStorage.getItem("gas_webhook_url") : "";
-    if (custom && custom.trim()) return custom.trim();
+  obterUrlProxyOficial() {
     if (typeof window !== "undefined" && window.GOOGLE_APPS_SCRIPT_URL) return window.GOOGLE_APPS_SCRIPT_URL;
     return "https://script.google.com/macros/s/AKfycbzzSh0_Am_mrEzRPoJhPzZN20R2n_4QBGpZTkJOxrtvLkUUI-7LpJkSbN8vN93uwkFn/exec";
   },
 
+  obterUrlProxy() {
+    const custom = typeof localStorage !== "undefined" ? localStorage.getItem("gas_webhook_url") : "";
+    if (custom && custom.trim()) return custom.trim();
+    return this.obterUrlProxyOficial();
+  },
+
+  async _fetchProxyJson(baseUrl, queryString) {
+    const resp = await fetch(`${baseUrl}?${queryString}`, {
+      method: "GET",
+      credentials: "omit",
+      redirect: "follow"
+    });
+    if (!resp.ok) {
+      throw new Error(`Erro HTTP ${resp.status} ao consultar proxy do Painel de Preços.`);
+    }
+    const json = await resp.json();
+    if (json && json.status === "online" && !json.pesquisaPrecoDisponivel) {
+      const err = new Error("O Google Apps Script ainda está na versão antiga. Atualize o Code.gs e publique uma 'Nova versão'.");
+      err.proxyDesatualizado = true;
+      throw err;
+    }
+    if (json && json.ok === false) {
+      const msg = json.message || (json.data && json.data.message) || `Falha na API Compras.gov.br (HTTP ${json.httpStatus || "?"}).`;
+      throw new Error(msg);
+    }
+    return json && json.data !== undefined ? json.data : json;
+  },
+
   /**
-   * Chamada CORS simples (sem cabeçalhos customizados, evita OPTIONS preflight no GAS).
+   * Chamada CORS simples (sem cabeçalhos customizados e sem cookies Google, evita OPTIONS e conflito multi-conta).
    */
   async chamarProxy(action, paramsObj = {}) {
     if (!this._isAdmin()) {
       throw new Error("Acesso restrito a administradores.");
     }
     const base = this.obterUrlProxy();
+    const oficial = this.obterUrlProxyOficial();
     const qs = new URLSearchParams({ action });
     Object.entries(paramsObj).forEach(([k, v]) => {
       if (v !== undefined && v !== null && String(v).trim() !== "") {
         qs.set(k, String(v).trim());
       }
     });
+    const queryString = qs.toString();
 
-    const resp = await fetch(`${base}?${qs.toString()}`);
-    if (!resp.ok) {
-      throw new Error(`Erro HTTP ${resp.status} ao consultar proxy do Painel de Preços.`);
+    try {
+      const data = await this._fetchProxyJson(base, queryString);
+      this._estado.proxyDesatualizado = false;
+      return data;
+    } catch (errPrimario) {
+      if (base !== oficial) {
+        console.warn("Proxy customizado falhou, tentando URL oficial do Apps Script:", errPrimario);
+        try {
+          const dataFallback = await this._fetchProxyJson(oficial, queryString);
+          this._estado.proxyDesatualizado = false;
+          return dataFallback;
+        } catch (errFallback) {
+          this._estado.proxyDesatualizado = Boolean(errFallback.proxyDesatualizado);
+          throw errFallback;
+        }
+      }
+      this._estado.proxyDesatualizado = Boolean(errPrimario.proxyDesatualizado);
+      throw errPrimario;
     }
-    const json = await resp.json();
-
-    if (json && json.status === "online" && !json.pesquisaPrecoDisponivel) {
-      this._estado.proxyDesatualizado = true;
-      throw new Error("O Google Apps Script ainda está na versão antiga. Atualize o Code.gs e publique uma 'Nova versão'.");
-    }
-    this._estado.proxyDesatualizado = false;
-
-    if (json && json.ok === false) {
-      const msg = json.message || (json.data && json.data.message) || `Falha na API Compras.gov.br (HTTP ${json.httpStatus || "?"}).`;
-      throw new Error(msg);
-    }
-
-    return json && json.data !== undefined ? json.data : json;
   },
 
   async abrirModalPesquisa(demandaId) {
@@ -515,6 +545,7 @@ const pesquisaMercadoService = {
       snapshotDivergente: false,
       tabelaSupabaseAusente: false,
       proxyDesatualizado: false,
+      ultimoErroGeral: "",
       consultando: false,
       itens: [],
       itemExpandidoIdx: null,
@@ -686,12 +717,15 @@ const pesquisaMercadoService = {
     if (!itens || itens.length === 0) return;
 
     this._estado.consultando = true;
+    this._estado.ultimoErroGeral = "";
     this.renderizarModal();
 
     const params = this._estado.parametros;
     const dataLimiteIso = this._subtrairMesesIso(new Date(), 12);
     const cachePorCodigo = new Map();
     let consultados = 0;
+    let errosConsulta = 0;
+    let primeiroErro = "";
 
     try {
       for (let i = 0; i < itens.length; i++) {
@@ -737,7 +771,10 @@ const pesquisaMercadoService = {
           it.consultado_em = new Date().toISOString();
           consultados++;
         } catch (err) {
-          it.erro_consulta = err.message || "Falha ao consultar API.";
+          errosConsulta++;
+          const msgErr = err.message || "Falha ao consultar API.";
+          if (!primeiroErro) primeiroErro = msgErr;
+          it.erro_consulta = msgErr;
           it.consultado_em = new Date().toISOString();
           if (this._estado.proxyDesatualizado) {
             break;
@@ -745,9 +782,19 @@ const pesquisaMercadoService = {
         }
       }
 
+      if (errosConsulta > 0 && consultados === 0) {
+        this._estado.ultimoErroGeral = primeiroErro;
+      }
+
       this._atualizarProgresso(`Consulta concluída (${consultados} item(ns) consultado(s)).`, 100);
       if (typeof mostrarToast === "function" && !this._estado.proxyDesatualizado) {
-        mostrarToast(`✓ Pesquisa concluída! ${consultados} item(ns) consultado(s) no Painel de Preços.`, "success");
+        if (consultados === 0 && errosConsulta > 0) {
+          mostrarToast(`❌ Nenhum item pôde ser consultado: ${primeiroErro}`, "error");
+        } else if (errosConsulta > 0) {
+          mostrarToast(`Atenção: ${consultados} item(ns) consultado(s), mas ${errosConsulta} falharam (${primeiroErro}).`, "warning");
+        } else {
+          mostrarToast(`✓ Pesquisa concluída! ${consultados} item(ns) consultado(s) no Painel de Preços.`, "success");
+        }
       }
     } finally {
       this._estado.consultando = false;
@@ -1412,6 +1459,8 @@ const pesquisaMercadoService = {
       const badges = [];
       if (av.semCodigoCatalogo) {
         badges.push(`<span class="pm-badge pm-badge-warn">Sem código CATMAT/CATSER</span>`);
+      } else if (it.erro_consulta) {
+        badges.push(`<span class="pm-badge pm-badge-danger" title="${this._escapeHtml(it.erro_consulta)}">Erro na consulta: ${this._escapeHtml(it.erro_consulta.slice(0, 65))}</span>`);
       }
       if (av.alertaArt6Par6) {
         badges.push(`<span class="pm-badge pm-badge-danger" title="IN 65/2021 Art. 6º § 6º: Em pesquisa exclusiva no Painel de Preços, o valor não pode superar a mediana.">Art. 6º § 6º: Média &gt; Mediana</span>`);
@@ -1684,6 +1733,19 @@ const pesquisaMercadoService = {
           <div id="pmProgressoBarra" style="height: 100%; width: 15%; background: #2563eb; transition: width 0.25s;"></div>
         </div>
       </div>
+
+      ${this._estado.ultimoErroGeral ? `
+        <div style="background: #fef2f2; border: 1px solid #fca5a5; border-left: 4px solid #dc2626; color: #991b1b; padding: 0.75rem 0.95rem; border-radius: 6px; font-size: 0.82rem; margin-bottom: 0.85rem;">
+          <strong>Falha ao consultar o Painel de Preços:</strong> ${this._escapeHtml(this._estado.ultimoErroGeral)}<br>
+          <span style="font-size: 0.76rem; color: #7f1d1d;">Dica: caso esteja na rede institucional ou com bloqueador de anúncios/extensão bloqueando <code>script.google.com</code>, verifique o console (F12) ou tente novamente.</span>
+        </div>
+      ` : ""}
+
+      ${this._estado.itens.every(it => !it.consultado_em) && !this._estado.consultando ? `
+        <div style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 0.65rem 0.9rem; border-radius: 6px; font-size: 0.82rem; margin-bottom: 0.85rem;">
+          Clique no botão azul <strong>Consultar Painel de Preços</strong> acima para buscar as contratações públicas de todos os itens desta demanda.
+        </div>
+      ` : ""}
 
       ${itensComAlertaPar6 > 0 ? `
         <div style="background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; padding: 0.65rem 0.9rem; border-radius: 6px; font-size: 0.8rem; margin-bottom: 0.85rem;">
