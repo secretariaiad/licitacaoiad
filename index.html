@@ -12,9 +12,9 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Supabase SDK e Autenticação (100% integrado à Secretaria Virtual e PIT-RIT) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js?v=20261130_01"></script>
-  <script src="auth.js?v=20261130_01"></script>
-  <script src="demandas-supabase.js?v=20261130_01"></script>
+  <script src="supabase-config.js?v=20261201_01"></script>
+  <script src="auth.js?v=20261201_01"></script>
+  <script src="demandas-supabase.js?v=20261201_01"></script>
   <!-- Base de Itens Ativos (Carregamento nativo 100% compativel com file:// e GitHub Pages) -->
   <script src="itens_catalogo.js"></script>
 
@@ -2823,7 +2823,8 @@
             status: "Cadastrada",
             total_itens: dados.itens.length,
             estimativa_total: totalDemanda,
-            itens: itensFormatados
+            itens: itensFormatados,
+            pendente_sync: !salvouSupabase
           };
           historicoLocal.unshift(registro);
         }
@@ -4502,13 +4503,18 @@
 
       mostrarToast(`Excluindo Demanda nº #${id}...`, "info");
 
-      // 1. Excluir do Supabase
+      // 1. Excluir do Supabase e validar confirmação real do servidor
       const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+      let excluiuNoSupabase = false;
       if (svcDemandas) {
         try {
-          await svcDemandas.excluirDemanda(id);
+          excluiuNoSupabase = Boolean(await svcDemandas.excluirDemanda(id));
         } catch (e) {
           console.warn("Aviso ao excluir do Supabase:", e);
+        }
+        if (!excluiuNoSupabase) {
+          mostrarToast(`Não foi possível excluir a Demanda nº #${id} no servidor (Supabase). Verifique sua conexão e tente novamente.`, "error");
+          return;
         }
       }
 
@@ -4525,7 +4531,7 @@
       }
 
       mostrarToast(`✓ Demanda nº #${id} excluída com sucesso!`, "success");
-      carregarHistoricoSolicitacoes();
+      await carregarHistoricoSolicitacoes();
     }
 
     function excluirSolicitacaoDoModal() {

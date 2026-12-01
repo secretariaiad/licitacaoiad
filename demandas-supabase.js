@@ -340,29 +340,37 @@ const demandasSupabase = {
   },
 
   /**
-   * Sincroniza demandas antigas salvas localmente para a nuvem
+   * Sincroniza apenas demandas salvas exclusivamente offline (pendente_sync === true)
+   * Evita reenviar demandas em cache local que já foram excluídas no servidor.
    */
   async sincronizarDemandasLocaisParaNuvem() {
-    if (!window.supabaseClient) return;
-
     try {
       const localStr = localStorage.getItem("solicitacoes_iad");
       if (!localStr) return;
       const locais = JSON.parse(localStr);
       if (!Array.isArray(locais) || locais.length === 0) return;
 
+      const pendentes = locais.filter(loc => loc && loc.pendente_sync === true);
+      if (pendentes.length === 0) return;
+
       // Busca IDs existentes no Supabase
       const existentes = await this.listarDemandas();
       if (existentes === null) return; // Supabase offline, não faz nada
 
       let sincronizadas = 0;
-      for (const loc of locais) {
-        // Se a demanda local tem justificativa e itens, mas não está no Supabase
-        const jaExiste = existentes.some(e => 
+      let alterouCache = false;
+      for (const loc of pendentes) {
+        const jaExiste = existentes.some(e =>
           (e.nome_solicitante === loc.nome_solicitante && e.siape === loc.siape && e.justificativa === loc.justificativa)
         );
 
-        if (!jaExiste && loc.nome_solicitante && Array.isArray(loc.itens) && loc.itens.length > 0) {
+        if (jaExiste) {
+          loc.pendente_sync = false;
+          alterouCache = true;
+          continue;
+        }
+
+        if (loc.nome_solicitante && Array.isArray(loc.itens) && loc.itens.length > 0) {
           const dadosMigracao = {
             solicitante: {
               nome: loc.nome_solicitante,
@@ -390,9 +398,15 @@ const demandasSupabase = {
           };
           const res = await this.salvarDemanda(dadosMigracao);
           if (res && res.sucesso) {
+            loc.pendente_sync = false;
+            alterouCache = true;
             sincronizadas++;
           }
         }
+      }
+
+      if (alterouCache) {
+        localStorage.setItem("solicitacoes_iad", JSON.stringify(locais));
       }
 
       if (sincronizadas > 0) {
