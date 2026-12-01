@@ -440,6 +440,111 @@ const demandasSupabase = {
     } catch (e) {
       console.warn("Aviso na sincronização de demandas locais:", e);
     }
+  },
+
+  /**
+   * Atualiza automaticamente os dados cadastrais do solicitante (nome, e-mail, SIAPE, setor)
+   * em todas as suas demandas já registradas no Supabase (GET + POST upsert, sem PATCH).
+   */
+  async sincronizarDadosSolicitanteNasDemandas(dadosUsuario) {
+    if (!dadosUsuario) return { sucesso: false, atualizadas: 0 };
+
+    const supUrl = window.SUPABASE_URL || "https://ctjntgierhsjxuwkiyzz.supabase.co";
+    const supKey = window.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN0am50Z2llcmhzanh1d2tpeXp6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwNDA3NzQsImV4cCI6MjA4NDYxNjc3NH0.NnEUMEQkhJXV2816-h2k1ElhjmkSWJ-mYfnu_hs8CL8";
+
+    const usuarioId = dadosUsuario.usuarioId ? String(dadosUsuario.usuarioId).trim() : "";
+    const emailAnt = (dadosUsuario.emailAnterior || "").toLowerCase().trim();
+    const siapeAnt = String(dadosUsuario.siapeAnterior || "").trim();
+    const nomeNovo = String(dadosUsuario.nome || "").trim();
+    const emailNovo = (dadosUsuario.email || "").toLowerCase().trim();
+    const siapeNovo = String(dadosUsuario.siape || "").trim();
+    const setorNovo = String(dadosUsuario.setor || "").trim();
+
+    const todas = await this.listarDemandas();
+    if (!Array.isArray(todas)) {
+      return { sucesso: false, atualizadas: 0 };
+    }
+
+    const agora = new Date().toISOString();
+    const paraAtualizar = [];
+
+    for (const d of todas) {
+      const dUid = d.usuario_id ? String(d.usuario_id).trim() : "";
+      const dEmail = (d.email || "").toLowerCase().trim();
+      const dSiape = String(d.siape || "").trim();
+
+      const pertence = Boolean(
+        (usuarioId && dUid && dUid === usuarioId) ||
+        (emailAnt && dEmail && dEmail === emailAnt) ||
+        (emailNovo && dEmail && dEmail === emailNovo) ||
+        (siapeAnt && dSiape && dSiape === siapeAnt) ||
+        (siapeNovo && dSiape && dSiape === siapeNovo)
+      );
+
+      if (!pertence) continue;
+
+      const mudou =
+        (nomeNovo && String(d.nome_solicitante || "").trim() !== nomeNovo) ||
+        (emailNovo && dEmail !== emailNovo) ||
+        (siapeNovo && dSiape !== siapeNovo) ||
+        (setorNovo && String(d.setor_solicitante || "").trim() !== setorNovo);
+
+      if (mudou) {
+        paraAtualizar.push({
+          ...d,
+          nome_solicitante: nomeNovo || d.nome_solicitante,
+          email: emailNovo || d.email,
+          siape: siapeNovo || d.siape,
+          setor_solicitante: setorNovo || d.setor_solicitante,
+          updated_at: agora
+        });
+      }
+    }
+
+    if (paraAtualizar.length === 0) {
+      return { sucesso: true, atualizadas: 0 };
+    }
+
+    let atualizou = false;
+    try {
+      const resp = await fetch(`${supUrl}/rest/v1/${this.TABELA}?on_conflict=id`, {
+        method: "POST",
+        headers: {
+          "apikey": supKey,
+          "Authorization": `Bearer ${supKey}`,
+          "Content-Type": "application/json",
+          "Prefer": "resolution=merge-duplicates,return=representation"
+        },
+        body: JSON.stringify(paraAtualizar)
+      });
+      if (resp.ok) {
+        atualizou = true;
+      } else {
+        const errTxt = await resp.text().catch(() => "");
+        console.warn("POST upsert em sincronizarDadosSolicitanteNasDemandas retornou:", resp.status, errTxt);
+      }
+    } catch (e) {
+      console.warn("Falha REST em sincronizarDadosSolicitanteNasDemandas:", e);
+    }
+
+    if (!atualizou && window.supabaseClient) {
+      try {
+        const { error } = await window.supabaseClient
+          .from(this.TABELA)
+          .upsert(paraAtualizar, { onConflict: "id" })
+          .select();
+        if (!error) {
+          atualizou = true;
+        }
+      } catch (e) {
+        console.error("Fallback SDK em sincronizarDadosSolicitanteNasDemandas falhou:", e);
+      }
+    }
+
+    return {
+      sucesso: atualizou,
+      atualizadas: atualizou ? paraAtualizar.length : 0
+    };
   }
 };
 

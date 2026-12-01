@@ -1271,6 +1271,7 @@ const authService = {
     let atualizadoNoSupabase = false;
     let registroAtualizado = null;
     let emailAnterior = null;
+    let siapeAnterior = null;
 
     // 1. REST direto via GET + POST ?on_conflict=id (sem PATCH)
     try {
@@ -1286,6 +1287,7 @@ const authService = {
         const users = await respGet.json();
         if (Array.isArray(users) && users.length > 0) {
           emailAnterior = (users[0].email || "").toLowerCase().trim();
+          siapeAnterior = String(users[0].siape || "").trim();
           const userAtual = {
             ...users[0],
             nome,
@@ -1351,6 +1353,7 @@ const authService = {
         const { data: users, error: errBusca } = await queryBusca.limit(1);
         if (!errBusca && Array.isArray(users) && users.length > 0) {
           emailAnterior = emailAnterior || (users[0].email || "").toLowerCase().trim();
+          siapeAnterior = siapeAnterior || String(users[0].siape || "").trim();
           const userAtual = {
             ...users[0],
             nome,
@@ -1416,7 +1419,30 @@ const authService = {
       this.atualizarInterfaceUsuario();
     }
 
-    return { sucesso: true, usuario: registroAtualizado };
+    // 4. Propaga nome, e-mail, SIAPE e setor para as demandas já cadastradas do usuário
+    let demandasAtualizadas = 0;
+    const svcDem = (typeof window !== "undefined" && window.demandasSupabase) ||
+      (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+    if (svcDem && typeof svcDem.sincronizarDadosSolicitanteNasDemandas === "function") {
+      try {
+        const resSync = await svcDem.sincronizarDadosSolicitanteNasDemandas({
+          usuarioId: registroAtualizado.id,
+          emailAnterior,
+          siapeAnterior,
+          nome: registroAtualizado.nome,
+          email: registroAtualizado.email,
+          siape: registroAtualizado.siape,
+          setor: registroAtualizado.setor
+        });
+        if (resSync && resSync.sucesso) {
+          demandasAtualizadas = Number(resSync.atualizadas || 0);
+        }
+      } catch (e) {
+        console.warn("Aviso ao sincronizar demandas do usuário editado:", e);
+      }
+    }
+
+    return { sucesso: true, usuario: registroAtualizado, demandasAtualizadas };
   },
 
   async salvarEdicaoUsuario(event) {
@@ -1458,10 +1484,19 @@ const authService = {
       if (res.sucesso) {
         this.fecharModalEditarUsuario();
         if (typeof mostrarToast === "function") {
-          mostrarToast("✓ Dados do usuário atualizados com sucesso!", "success");
+          const msgExtra = res.demandasAtualizadas > 0
+            ? ` (${res.demandasAtualizadas} demanda(s) vinculada(s) também atualizada(s))`
+            : "";
+          mostrarToast(`✓ Dados do usuário atualizados com sucesso!${msgExtra}`, "success");
         }
         await this.carregarListaModeracao();
         await this.verificarPendenciasHeader();
+        if (typeof carregarHistoricoSolicitacoes === "function") {
+          await carregarHistoricoSolicitacoes();
+        }
+        if (typeof carregarPainelGestao === "function" && document.getElementById("abaGestao")?.style.display !== "none") {
+          await carregarPainelGestao();
+        }
       } else {
         const msg = res.erro || "Erro ao atualizar dados do usuário.";
         if (alertBox) {
