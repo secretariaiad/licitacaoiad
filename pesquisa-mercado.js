@@ -820,7 +820,7 @@ const pesquisaMercadoService = {
       if (!codigoPdm && this._isCodigoCatalogoValido(it.codigo_pesquisa)) {
         const infoCat = await this.chamarProxy("buscar_catmat", {
           codigoItem: it.codigo_pesquisa,
-          tamanhoPagina: 5,
+          tamanhoPagina: 10,
           pagina: 1
         });
         const listaCat = Array.isArray(infoCat?.resultado) ? infoCat.resultado : [];
@@ -931,33 +931,104 @@ const pesquisaMercadoService = {
     }
   },
 
+  _normalizarTextoBusca(str) {
+    return String(str || "")
+      .toLowerCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+  },
+
+  _buscarNoCatalogoLocal(termo, limite = 25) {
+    const raw = (typeof window !== "undefined" && Array.isArray(window.CATALOGO_ITENS)) ? window.CATALOGO_ITENS : [];
+    const palavras = this._normalizarTextoBusca(termo).split(/\s+/).filter(Boolean);
+    if (palavras.length === 0 || raw.length === 0) return [];
+
+    const encontrados = [];
+    for (let i = 0; i < raw.length; i++) {
+      const r = raw[i];
+      const texto = this._normalizarTextoBusca(`${r[5] || ""} ${r[6] || ""} ${r[4] || ""}`);
+      if (palavras.every(p => texto.includes(p))) {
+        encontrados.push({
+          codigoItem: String(r[5] || ""),
+          descricaoItem: String(r[6] || ""),
+          subelemento: String(r[4] || ""),
+          unidade: String(r[7] || "UN")
+        });
+        if (encontrados.length >= limite) break;
+      }
+    }
+    return encontrados;
+  },
+
   async executarBuscaCatalogoGov() {
     if (!this._isAdmin()) return;
     const tipo = document.getElementById("pmBuscaCatTipo")?.value || "material";
     const termo = (document.getElementById("pmBuscaCatTermo")?.value || "").trim();
     const resEl = document.getElementById("pmBuscaCatResultados");
-    if (!termo || termo.length < 3) {
-      if (typeof mostrarToast === "function") mostrarToast("Digite pelo menos 3 caracteres para pesquisar.", "warning");
+    if (!termo || termo.length < 2) {
+      if (typeof mostrarToast === "function") mostrarToast("Digite pelo menos 2 caracteres para pesquisar.", "warning");
       return;
     }
 
-    if (resEl) resEl.innerHTML = `<div style="text-align:center; padding: 1.5rem; color: #64748b;">Consultando catálogo oficial Compras.gov.br...</div>`;
+    const itemIdx = Number(document.getElementById("pmBuscaCatItemIdx")?.value || 0);
+    const linkCatalogoOficial = `<a href="https://catalogo.compras.gov.br/cnbs-web/busca" target="_blank" rel="noopener noreferrer" style="color: #1e40af; font-weight: 700; text-decoration: underline;">Catálogo Oficial Compras.gov.br (CATMAT/CATSER)</a>`;
+    const termoNumerico = this._isCodigoCatalogoValido(termo);
+
+    if (tipo === "servico" && !termoNumerico) {
+      if (resEl) {
+        resEl.innerHTML = `<div style="padding: 1.25rem; color: #334155; font-size: 0.84rem; line-height: 1.5;">
+          A API pública do Compras.gov.br para serviços (CATSER) aceita apenas consulta por <strong>código numérico</strong>.<br>
+          Consulte o código do serviço no ${linkCatalogoOficial} e informe o número no campo abaixo (ou digite o código diretamente na caixa acima).
+        </div>`;
+      }
+      return;
+    }
+
+    if (resEl) resEl.innerHTML = `<div style="text-align:center; padding: 1.5rem; color: #64748b;">Pesquisando no catálogo...</div>`;
 
     try {
-      const action = tipo === "servico" ? "buscar_catser" : "buscar_catmat";
-      const params = tipo === "servico"
-        ? { descricaoServico: termo, tamanhoPagina: 25, pagina: 1 }
-        : { descricaoItem: termo, tamanhoPagina: 25, pagina: 1 };
-      const resp = await this.chamarProxy(action, params);
-      const lista = Array.isArray(resp?.resultado) ? resp.resultado : [];
+      let lista = [];
+      let origemLabel = "Compras.gov.br";
+
+      if (tipo === "material") {
+        if (termoNumerico) {
+          const resp = await this.chamarProxy("buscar_catmat", {
+            codigoItem: termo,
+            tamanhoPagina: 10,
+            pagina: 1
+          });
+          lista = Array.isArray(resp?.resultado) ? resp.resultado : [];
+          if (lista.length === 0) {
+            lista = this._buscarNoCatalogoLocal(termo, 25);
+            origemLabel = "Catálogo Local UFJF";
+          }
+        } else {
+          lista = this._buscarNoCatalogoLocal(termo, 25);
+          origemLabel = "Catálogo Local UFJF";
+        }
+      } else {
+        const resp = await this.chamarProxy("buscar_catser", {
+          codigoServico: termo,
+          tamanhoPagina: 10,
+          pagina: 1
+        });
+        lista = Array.isArray(resp?.resultado) ? resp.resultado : [];
+      }
 
       if (lista.length === 0) {
-        if (resEl) resEl.innerHTML = `<div style="text-align:center; padding: 1.5rem; color: #64748b;">Nenhum item encontrado para "${this._escapeHtml(termo)}".</div>`;
+        if (resEl) {
+          resEl.innerHTML = `<div style="text-align:center; padding: 1.25rem; color: #475569; font-size: 0.84rem; line-height: 1.5;">
+            Nenhum item encontrado para "<strong>${this._escapeHtml(termo)}</strong>".<br>
+            Você pode consultar o código exato no ${linkCatalogoOficial} e digitá-lo no campo abaixo.
+          </div>`;
+        }
         return;
       }
 
-      const itemIdx = Number(document.getElementById("pmBuscaCatItemIdx")?.value || 0);
       resEl.innerHTML = `
+        <div style="padding: 0.45rem 0.75rem; background: #f8fafc; border-bottom: 1px solid #e2e8f0; font-size: 0.75rem; color: #475569;">
+          Fonte: <strong>${this._escapeHtml(origemLabel)}</strong> &bull; ${lista.length} resultado(s)
+        </div>
         <table class="items-table" style="font-size: 0.8rem;">
           <thead>
             <tr>
@@ -969,14 +1040,18 @@ const pesquisaMercadoService = {
           <tbody>
             ${lista.map(r => {
               const cod = tipo === "servico" ? (r.codigoServico || r.codigoItem) : (r.codigoItem || r.codigoItemCatalogo);
-              const desc = tipo === "servico" ? (r.descricaoServico || r.nomeServico || "") : (r.descricaoItem || "");
-              const pdm = r.codigoPdm ? `PDM ${r.codigoPdm}${r.nomePdm ? " - " + r.nomePdm : ""}` : "";
+              const desc = tipo === "servico"
+                ? (r.descricaoServico || r.nomeServico || r.nomeClasse || "Serviço")
+                : (r.descricaoItem || "");
+              const extra = r.codigoPdm
+                ? `PDM ${r.codigoPdm}${r.nomePdm ? " - " + r.nomePdm : ""}`
+                : (r.subelemento ? `${r.subelemento} (${r.unidade || "UN"})` : (r.nomeClasse || ""));
               return `
                 <tr>
                   <td style="font-weight: 700; color: #1e3a8a;">${this._escapeHtml(cod)}</td>
                   <td>
                     <div>${this._escapeHtml(desc)}</div>
-                    ${pdm ? `<div style="font-size: 0.72rem; color: #64748b;">${this._escapeHtml(pdm)}</div>` : ""}
+                    ${extra ? `<div style="font-size: 0.72rem; color: #64748b;">${this._escapeHtml(extra)}</div>` : ""}
                   </td>
                   <td style="text-align: center;">
                     <button type="button" class="btn btn-primary" style="padding: 0.25rem 0.6rem; font-size: 0.75rem;" onclick="pesquisaMercadoService.aplicarCodigoCatalogo(${itemIdx}, '${this._escapeHtml(cod)}', '${this._escapeHtml(tipo)}', '${this._escapeHtml(r.codigoPdm || "")}')">

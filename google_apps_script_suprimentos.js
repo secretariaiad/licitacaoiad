@@ -212,7 +212,7 @@ function _resolverEndpointCompras(params) {
     }
     if (k === "tamanhoPagina") {
       var nSize = parseInt(val, 10);
-      if (isNaN(nSize) || nSize < 1) nSize = 50;
+      if (isNaN(nSize) || nSize < 10) nSize = 10;
       if (nSize > maxPage) nSize = maxPage;
       val = String(nSize);
     }
@@ -233,7 +233,7 @@ function testarPesquisaPreco() {
     action: "pesquisa_material",
     tipo: "codigoItemCatalogo",
     codigo: "432816",
-    tamanhoPagina: "5",
+    tamanhoPagina: "10",
     pagina: "1"
   });
   var resp = UrlFetchApp.fetch(target.url, {
