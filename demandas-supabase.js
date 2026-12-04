@@ -26,7 +26,7 @@ const demandasSupabase = {
       email: dados.solicitante.email,
       categoria: dados.solicitante.categoria || 'Consumo',
       justificativa: dados.solicitante.justificativa,
-      status: 'Cadastrada',
+      status: dados.status || 'Cadastrada',
       total_itens: dados.itens.length,
       estimativa_total: totalDemanda,
       itens: dados.itens.map(it => ({
@@ -38,6 +38,8 @@ const demandasSupabase = {
         subelemento: it.subelemento,
         desc_subelemento: it.desc_subelemento,
         unidade: it.unidade,
+        categoria_item: it.categoria_item || (String(it.elemento || '').trim() === '449052' ? 'Permanente' : (dados.solicitante.categoria === 'Permanente' || dados.solicitante.categoria === 'Serviços' ? dados.solicitante.categoria : 'Consumo')),
+        fora_catalogo: Boolean(it.fora_catalogo || it.id_item === 'CUSTOM'),
         quantidade: Math.max(1, Math.floor(Number(it.quantidade || 1))),
         valor_unitario: Number(it.valor_unitario || 0),
         valor_total: Math.max(1, Math.floor(Number(it.quantidade || 1))) * Number(it.valor_unitario || 0),
@@ -49,6 +51,10 @@ const demandasSupabase = {
       usuario_id: validUserId,
       updated_at: new Date().toISOString()
     };
+
+    if (dados.observacoes_admin !== undefined) {
+      payload.observacoes_admin = dados.observacoes_admin;
+    }
 
     const supUrl = window.SUPABASE_URL || "https://ctjntgierhsjxuwkiyzz.supabase.co";
     const supKey = window.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN0am50Z2llcmhzanh1d2tpeXp6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwNDA3NzQsImV4cCI6MjA4NDYxNjc3NH0.NnEUMEQkhJXV2816-h2k1ElhjmkSWJ-mYfnu_hs8CL8";
@@ -316,6 +322,21 @@ const demandasSupabase = {
   },
 
   /**
+   * Verifica se uma demanda está devolvida para edição pelo solicitante
+   */
+  isDevolvida(demanda) {
+    const st = (demanda && demanda.status ? String(demanda.status) : "").toLowerCase().trim();
+    return st.includes("devolvid");
+  },
+
+  /**
+   * Devolve uma demanda ao solicitante com mensagem de orientação para edição
+   */
+  async devolverDemandaParaEdicao(id, mensagem) {
+    return await this.atualizarStatus(id, "Devolvida para Edição", mensagem);
+  },
+
+  /**
    * Exclui uma demanda definitivamente no Supabase (Permitido para Administradores)
    */
   async excluirDemanda(id) {
@@ -410,6 +431,8 @@ const demandasSupabase = {
               subelemento: it.subelemento,
               desc_subelemento: it.desc_subelemento,
               unidade: it.unidade,
+              categoria_item: it.categoria_item || '',
+              fora_catalogo: Boolean(it.fora_catalogo),
               quantidade: it.quantidade,
               valor_unitario: it.valor_unitario || it.valor_unitario_estimado || 0,
               prioridade: it.prioridade || 'Média',

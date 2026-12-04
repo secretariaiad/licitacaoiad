@@ -585,9 +585,10 @@ const pesquisaMercadoService = {
       this._estado.snapshotDivergente = Boolean(salva.demanda_snapshot_hash && salva.demanda_snapshot_hash !== hashAtual);
       this._estado.itens = salva.itens_pesquisa.map(it => ({ ...it }));
     } else {
-      const cat = String(demanda.categoria || "").toLowerCase();
-      const tipoPadrao = cat.includes("servi") ? "servico" : "material";
+      const catDemanda = String(demanda.categoria || "").toLowerCase();
       this._estado.itens = (Array.isArray(demanda.itens) ? demanda.itens : []).map((it, idx) => {
+        const catItem = String(it.categoria_item || catDemanda || "").toLowerCase();
+        const tipoItem = catItem.includes("servi") ? "servico" : "material";
         const vUnitSol = Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0));
         const qtd = Math.max(1, Number(it.quantidade || 1));
         const codOrig = String(it.codigo || "").trim();
@@ -595,7 +596,7 @@ const pesquisaMercadoService = {
           indice: idx,
           codigo_original: codOrig,
           codigo_pesquisa: this._isCodigoCatalogoValido(codOrig) ? codOrig : "",
-          tipo_item: tipoPadrao,
+          tipo_item: tipoItem,
           codigo_pdm: "",
           nome_pdm: "",
           descricao: String(it.descricao || "Item"),

@@ -15,11 +15,12 @@ CREATE TABLE IF NOT EXISTS public.demandas_dfd (
     setor_solicitante TEXT NOT NULL,
     siape TEXT NOT NULL,
     email TEXT NOT NULL,
+    -- Categoria consolidada da demanda (ex.: 'Consumo', 'Permanente', 'Serviços', 'Consumo e Permanente', etc.)
     categoria TEXT NOT NULL DEFAULT 'Consumo',
     justificativa TEXT NOT NULL,
     
     -- Status da demanda no fluxo administrativo
-    -- Valores possíveis: 'Cadastrada', 'Em Análise', 'Aprovada', 'Encaminhada para Licitação', 'Finalizada', 'Rejeitada'
+    -- Valores possíveis: 'Cadastrada', 'Enviada por E-mail', 'Em Análise', 'Aprovada', 'Encaminhada para Licitação', 'Finalizada', 'Devolvida para Edição', 'Rejeitada', 'Excluída'
     status TEXT NOT NULL DEFAULT 'Cadastrada',
     
     -- Quantitativos e valores

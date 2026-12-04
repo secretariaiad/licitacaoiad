@@ -118,6 +118,7 @@ function gerarHtmlEmail(dados) {
   html += '<thead><tr style="border-bottom: 2px solid #e5e7eb; color: #374151;">';
   html += '<th style="padding: 8px 6px; text-align: center; width: 30px;">#</th>';
   html += '<th style="padding: 8px 6px; width: 75px;">Código</th>';
+  html += '<th style="padding: 8px 6px; width: 85px;">Tipo</th>';
   html += '<th style="padding: 8px 6px;">Descrição</th>';
   html += '<th style="padding: 8px 6px; text-align: center; width: 85px;">Prioridade</th>';
   html += '<th style="padding: 8px 6px; text-align: center; width: 75px;">Qtd</th>';
@@ -129,12 +130,14 @@ function gerarHtmlEmail(dados) {
     var it = itens[i];
     var qtd = it.quantidade || 1;
     var un = it.unidade || it.unidade_medida || 'UN';
+    var tipoItem = it.categoria_item || dados.categoria || 'Consumo';
     var vUnit = it.valor_unitario !== undefined ? it.valor_unitario : (it.valor_unitario_estimado || 0);
     var vTot = it.valor_total !== undefined ? it.valor_total : (qtd * vUnit);
 
     html += '<tr style="border-bottom: 1px solid #f3f4f6;">';
     html += '<td style="padding: 9px 6px; text-align: center; color: #6b7280;">' + (i + 1) + '</td>';
     html += '<td style="padding: 9px 6px; font-family: monospace;">' + (it.codigo || '-') + '</td>';
+    html += '<td style="padding: 9px 6px; font-weight: 600; color: #374151;">' + tipoItem + '</td>';
     html += '<td style="padding: 9px 6px; font-weight: 600; color: #111827;">' + (it.descricao || 'Item') + '</td>';
     html += '<td style="padding: 9px 6px; text-align: center;">' + (it.prioridade || 'Média') + '</td>';
     html += '<td style="padding: 9px 6px; text-align: center; font-weight: 600;">' + qtd + ' ' + un + '</td>';

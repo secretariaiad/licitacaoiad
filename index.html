@@ -12,10 +12,10 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Supabase SDK e Autenticação (100% integrado à Secretaria Virtual e PIT-RIT) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js?v=20261201_06"></script>
-  <script src="auth.js?v=20261201_06"></script>
-  <script src="demandas-supabase.js?v=20261201_06"></script>
-  <script src="pesquisa-mercado.js?v=20261201_06"></script>
+  <script src="supabase-config.js?v=20261204_01"></script>
+  <script src="auth.js?v=20261204_01"></script>
+  <script src="demandas-supabase.js?v=20261204_01"></script>
+  <script src="pesquisa-mercado.js?v=20261204_01"></script>
   <!-- Base de Itens Ativos (Carregamento nativo 100% compativel com file:// e GitHub Pages) -->
   <script src="itens_catalogo.js"></script>
 
@@ -373,6 +373,60 @@
     .badge-success { background: #dcfce7; color: #166534; }
     .badge-warning { background: #fef3c7; color: #92400e; }
     .badge-subelem { background: #f3e8ff; color: #6b21a8; }
+
+    /* BADGES DE CATEGORIA DO ITEM */
+    .badge-cat-consumo { background: #dbeafe; color: #1e40af; border: 1px solid #bfdbfe; font-weight: 600; }
+    .badge-cat-permanente { background: #ede9fe; color: #6d28d9; border: 1px solid #ddd6fe; font-weight: 600; }
+    .badge-cat-servicos { background: #d1fae5; color: #065f46; border: 1px solid #a7f3d0; font-weight: 600; }
+
+    .select-cat-cesta {
+      font-size: 0.75rem;
+      font-weight: 600;
+      padding: 0.25rem 0.45rem;
+      border-radius: 5px;
+      cursor: pointer;
+      outline: none;
+      max-width: 120px;
+    }
+
+    /* BANNERS DE DEVOLUÇÃO E EDIÇÃO */
+    .alert-banner-devolucao {
+      background: #fff7ed;
+      border: 1px solid #fdba74;
+      border-left: 5px solid #ea580c;
+      border-radius: var(--radius);
+      padding: 0.95rem 1.2rem;
+      margin-bottom: 1.25rem;
+      box-shadow: var(--shadow-sm);
+      color: #7c2d12;
+    }
+
+    .nav-badge-alert {
+      background: #ea580c;
+      color: #ffffff;
+      font-size: 0.7rem;
+      font-weight: 800;
+      padding: 0.1rem 0.45rem;
+      border-radius: 9999px;
+      margin-left: 0.2rem;
+    }
+
+    .btn-edit-sm {
+      background: #eff6ff;
+      color: #1d4ed8;
+      border: 1px solid #bfdbfe;
+      padding: 0.32rem 0.55rem;
+      border-radius: 4px;
+      cursor: pointer;
+      font-size: 0.75rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+    }
+
+    .btn-edit-sm:hover {
+      background: #dbeafe;
+    }
 
     /* BADGES DE PRIORIDADE */
     .badge-prio-alta { background: #fee2e2; color: #b91c1c; font-weight: 600; }
@@ -1105,6 +1159,7 @@
     .status-badge-aprovada { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
     .status-badge-encaminhada { background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff; }
     .status-badge-finalizada { background: #ecfdf5; color: #047857; border: 1px solid #a7f3d0; }
+    .status-badge-devolvida { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; font-weight: 700; }
     .status-badge-rejeitada { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
     .status-badge-excluida { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
 
@@ -1342,6 +1397,7 @@
         </button>
         <button class="nav-tab-btn" id="tabBtnHistorico" onclick="mostrarAba('historico')">
           <i data-lucide="clipboard-list" style="width: 16px; height: 16px;"></i> Demandas Cadastradas
+          <span id="badgeDevolvidasTab" class="nav-badge-alert" style="display: none;" title="Demandas devolvidas para sua edição">0</span>
         </button>
       </div>
 
@@ -1422,6 +1478,12 @@
 
     <!-- ABA NOVA SOLICITAÇÃO -->
     <section id="abaNovaSolicitacao">
+      <!-- Alerta de Demandas Devolvidas para Edição -->
+      <div id="bannerDemandasDevolvidasNova" class="alert-banner-devolucao" style="display: none;"></div>
+
+      <!-- Banner de Edição de Demanda Existente / Devolvida -->
+      <div id="bannerEdicaoDemanda" style="display: none;"></div>
+
       <!-- Banner de Rascunho Recuperado Automaticamente -->
       <div id="bannerRascunhoRestaurado" class="alert-banner-rascunho" style="display: none;">
         <div style="display: flex; align-items: center; gap: 0.75rem;">
@@ -1478,23 +1540,14 @@
                 </select>
               </div>
 
-              <div class="form-group col-4">
+              <div class="form-group col-6">
                 <label for="siape">Nº do SIAPE <span class="required">*</span></label>
                 <input type="text" id="siape" class="form-control" required placeholder="Ex.: 1234567" oninput="dispararAutoSave()">
               </div>
 
-              <div class="form-group col-4">
+              <div class="form-group col-6">
                 <label for="email">E-mail Institucional (@ufjf.br) <span class="required">*</span></label>
                 <input type="email" id="email" class="form-control" required placeholder="usuario@ufjf.br" oninput="dispararAutoSave()">
-              </div>
-
-              <div class="form-group col-4">
-                <label for="categoria">Categoria do Material <span class="required">*</span></label>
-                <select id="categoria" class="form-control" required onchange="dispararAutoSave()">
-                  <option value="Consumo" selected>Consumo</option>
-                  <option value="Permanente">Permanente</option>
-                  <option value="Serviços">Serviços</option>
-                </select>
               </div>
 
               <div class="form-group col-12">
@@ -1510,10 +1563,11 @@
         <div class="card">
           <div class="card-header" style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 8px;">
             <h2><i data-lucide="search" style="width: 20px; height: 20px;"></i> 2. Adicionar Itens Demandados (Catálogo CATMAT ou Item Personalizado)</h2>
-            <div style="display: flex; gap: 8px; align-items: center;">
+            <div style="display: flex; gap: 8px; align-items: center; flex-wrap: wrap;">
               <button type="button" class="btn btn-outline-primary" id="btnAbrirCustomItem" onclick="abrirFormularioItemPersonalizado()" style="display: inline-flex; align-items: center; gap: 6px; padding: 0.35rem 0.85rem; font-size: 0.82rem; font-weight: 600; border-radius: 6px; border: 1.5px solid #2563eb; color: #1e40af; background: #eff6ff;">
                 <i data-lucide="plus-circle" style="width: 15px; height: 15px;"></i> + Item Fora do Catálogo
               </button>
+              <span class="badge" style="background: #f1f5f9; color: #334155; border: 1px solid #cbd5e1;">Consumo &bull; Permanente &bull; Serviços na mesma demanda</span>
               <span class="badge badge-primary"><i data-lucide="check-circle-2" style="width: 12px; height: 12px;"></i> Catálogo CATMAT</span>
             </div>
           </div>
@@ -1578,25 +1632,34 @@
                 </div>
               </div>
 
-              <!-- CAMPOS ADICIONAIS DE QUANTIDADE, VALOR, PRIORIDADE E LINKS -->
+              <!-- CAMPOS ADICIONAIS DE TIPO, QUANTIDADE, VALOR, PRIORIDADE E LINKS -->
               <div class="form-grid" style="margin-top: 1rem; padding-top: 1rem; border-top: 1px dashed var(--border);">
                 
+                <div class="form-group col-3">
+                  <label for="itemCategoria">Tipo / Categoria <span class="required">*</span></label>
+                  <select id="itemCategoria" class="form-control" required>
+                    <option value="Consumo">Material de Consumo</option>
+                    <option value="Permanente">Material Permanente / Equipamento</option>
+                    <option value="Serviços">Serviços</option>
+                  </select>
+                </div>
+
                 <div class="form-group col-2">
                   <label for="itemQtd">Quantidade <span class="required">*</span></label>
                   <input type="number" id="itemQtd" class="form-control" min="1" step="1" value="1" oninput="this.value=this.value.replace(/[^0-9]/g,'');calcularTotalItem()" onkeydown="if(event.key==='.'||event.key===','||event.key==='e'||event.key==='E'||event.key==='-')event.preventDefault()">
                 </div>
 
-                <div class="form-group col-3">
-                  <label for="itemValorUnit">Preço Médio Estimado (R$)</label>
+                <div class="form-group col-2">
+                  <label for="itemValorUnit">Preço Médio (R$)</label>
                   <input type="number" id="itemValorUnit" class="form-control" min="0" step="0.01" placeholder="0,00" oninput="calcularTotalItem()">
                 </div>
 
-                <div class="form-group col-3">
-                  <label for="itemValorTotal">Subtotal Estimado (R$)</label>
+                <div class="form-group col-2">
+                  <label for="itemValorTotal">Subtotal (R$)</label>
                   <input type="text" id="itemValorTotal" class="form-control" readonly value="R$ 0,00" style="background: #f1f5f9; font-weight: 600;">
                 </div>
 
-                <div class="form-group col-4">
+                <div class="form-group col-3">
                   <label for="itemPrioridade">Prioridade do Item <span class="required">*</span></label>
                   <select id="itemPrioridade" class="form-control" required>
                     <option value="Alta">Alta</option>
@@ -1617,8 +1680,11 @@
                   <input type="text" id="itemJustificativa" class="form-control" placeholder="Marca de referência, requisitos técnicos, modelo, etc.">
                 </div>
 
-                <div class="form-group col-12" style="display: flex; justify-content: flex-end; margin-top: 0.5rem;">
-                  <button type="button" class="btn btn-success" style="min-width: 260px; height: 42px;" onclick="adicionarItemNaDemanda()">
+                <div class="form-group col-12" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 0.5rem; flex-wrap: wrap;">
+                  <button type="button" id="btnCancelarEdicaoItemCatalogo" class="btn btn-outline" style="display: none; height: 42px;" onclick="cancelarEdicaoItemCesta()">
+                    Cancelar Edição do Item
+                  </button>
+                  <button type="button" id="btnInserirItemCatalogo" class="btn btn-success" style="min-width: 260px; height: 42px;" onclick="adicionarItemNaDemanda()">
                     <i data-lucide="plus" style="width: 18px; height: 18px;"></i> Inserir Item na Demanda
                   </button>
                 </div>
@@ -1643,12 +1709,21 @@
               </div>
 
               <div class="form-grid" style="margin-top: 1rem;">
-                <div class="form-group col-8">
+                <div class="form-group col-6">
                   <label for="customDescricao">Descrição Completa do Material / Objeto <span class="required">*</span></label>
                   <input type="text" id="customDescricao" class="form-control" placeholder="Ex: Papel artesanal kozo japonês 40g, Kit de goivas para xilogravura, Peça sob medida..." required>
                 </div>
 
-                <div class="form-group col-4">
+                <div class="form-group col-3">
+                  <label for="customCategoria">Tipo / Categoria <span class="required">*</span></label>
+                  <select id="customCategoria" class="form-control" required>
+                    <option value="Consumo" selected>Material de Consumo</option>
+                    <option value="Permanente">Material Permanente / Equipamento</option>
+                    <option value="Serviços">Serviços</option>
+                  </select>
+                </div>
+
+                <div class="form-group col-3">
                   <label for="customCodigo">Código / Part Number / Ref. (Opcional)</label>
                   <input type="text" id="customCodigo" class="form-control" placeholder="Código de referência ou modelo" value="NÃO CONSTA NO CATMAT">
                 </div>
@@ -1681,17 +1756,17 @@
                   <input type="number" id="customQtd" class="form-control" min="1" step="1" value="1" oninput="this.value=this.value.replace(/[^0-9]/g,'');calcularTotalItemCustom()" onkeydown="if(event.key==='.'||event.key===','||event.key==='e'||event.key==='E'||event.key==='-')event.preventDefault()">
                 </div>
 
-                <div class="form-group col-3">
-                  <label for="customValorUnit">Preço Médio Estimado (R$)</label>
+                <div class="form-group col-2">
+                  <label for="customValorUnit">Preço Médio (R$)</label>
                   <input type="number" id="customValorUnit" class="form-control" min="0" step="0.01" placeholder="0,00" oninput="calcularTotalItemCustom()">
                 </div>
 
-                <div class="form-group col-4">
-                  <label for="customValorTotal">Subtotal Estimado (R$)</label>
+                <div class="form-group col-2">
+                  <label for="customValorTotal">Subtotal (R$)</label>
                   <input type="text" id="customValorTotal" class="form-control" readonly value="R$ 0,00" style="background: #f1f5f9; font-weight: 600;">
                 </div>
 
-                <div class="form-group col-4">
+                <div class="form-group col-3">
                   <label for="customPrioridade">Prioridade do Item <span class="required">*</span></label>
                   <select id="customPrioridade" class="form-control" required>
                     <option value="Alta">Alta</option>
@@ -1702,21 +1777,21 @@
                   </select>
                 </div>
 
-                <div class="form-group col-4">
+                <div class="form-group col-6">
                   <label for="customLinks">Link(s) de Referência / Cotação</label>
                   <input type="text" id="customLinks" class="form-control" placeholder="Cole link(s) de lojas, atas ou pesquisas de preço...">
                 </div>
 
-                <div class="form-group col-4">
+                <div class="form-group col-6">
                   <label for="customJustificativa">Especificações Técnicas / Marca / Modelo</label>
                   <input type="text" id="customJustificativa" class="form-control" placeholder="Requisitos técnicos, marca de referência, dimensões...">
                 </div>
 
                 <div class="form-group col-12" style="display: flex; justify-content: flex-end; gap: 10px; margin-top: 0.5rem; flex-wrap: wrap;">
-                  <button type="button" class="btn btn-secondary" onclick="fecharFormularioItemPersonalizado()">
+                  <button type="button" class="btn btn-outline" onclick="fecharFormularioItemPersonalizado()">
                     Cancelar / Voltar à Busca
                   </button>
-                  <button type="button" class="btn btn-success" style="min-width: 260px; height: 42px; background: #059669; border-color: #059669;" onclick="adicionarItemPersonalizadoNaDemanda()">
+                  <button type="button" id="btnInserirItemCustom" class="btn btn-success" style="min-width: 260px; height: 42px; background: #059669; border-color: #059669;" onclick="adicionarItemPersonalizadoNaDemanda()">
                     <i data-lucide="plus" style="width: 18px; height: 18px;"></i> Inserir Item Fora do Catálogo
                   </button>
                 </div>
@@ -1728,9 +1803,12 @@
 
         <!-- 3. CESTA DE MATERIAIS DEMANDADOS -->
         <div class="card">
-          <div class="card-header">
+          <div class="card-header" style="flex-wrap: wrap; gap: 0.75rem;">
             <h2><i data-lucide="shopping-cart" style="width: 20px; height: 20px;"></i> 3. Cesta de Materiais Demandados para o Setor de Licitação</h2>
-            <span id="contadorItensCesta" class="badge badge-secondary">0 itens na lista</span>
+            <div style="display: flex; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <div id="resumoCategoriasCesta" style="display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center;"></div>
+              <span id="contadorItensCesta" class="badge badge-secondary">0 itens na lista</span>
+            </div>
           </div>
           <div class="card-body" style="padding: 0;">
             
@@ -1740,18 +1818,19 @@
                   <tr>
                     <th style="width: 50px;">Item</th>
                     <th style="width: 105px;">Código</th>
+                    <th style="width: 125px; text-align: center;">Tipo</th>
                     <th>Descrição Detalhada e Referências</th>
                     <th style="width: 110px; text-align: center;">Prioridade</th>
                     <th style="width: 70px;">Unid.</th>
                     <th style="width: 80px; text-align: right;">Qtd.</th>
                     <th style="width: 110px; text-align: right;">Preço Médio</th>
                     <th style="width: 120px; text-align: right;">Total Estimado</th>
-                    <th style="width: 60px; text-align: center;">Ações</th>
+                    <th style="width: 90px; text-align: center;">Ações</th>
                   </tr>
                 </thead>
                 <tbody id="corpoTabelaCesta">
                   <tr id="linhaVaziaCesta">
-                    <td colspan="9" class="empty-state">
+                    <td colspan="10" class="empty-state">
                       <i data-lucide="package-open" style="width: 48px; height: 48px; display: inline-block;"></i>
                       <p>Nenhum item adicionado ainda. Pesquise e selecione os materiais acima.</p>
                     </td>
@@ -1760,9 +1839,10 @@
               </table>
             </div>
 
-            <div class="total-banner">
+            <div class="total-banner" style="flex-wrap: wrap; gap: 0.75rem;">
               <div>
                 <span style="color: var(--text-muted); font-size: 0.85rem;">Previsão orçamentária da requisição:</span>
+                <div id="subtotaisPorCategoriaBanner" style="display: flex; gap: 0.5rem; flex-wrap: wrap; margin-top: 4px; font-size: 0.78rem;"></div>
               </div>
               <div style="display: flex; align-items: baseline; gap: 0.5rem;">
                 <span style="font-size: 0.9rem; color: var(--text-muted);">Estimativa de Custo Total:</span>
@@ -1795,6 +1875,7 @@
         </div>
         <button type="button" onclick="fecharBannerConfirmacaoEnvio()" style="background: transparent; border: none; color: #065f46; cursor: pointer; font-size: 1.1rem; line-height: 1; padding: 0.15rem 0.4rem;" title="Fechar aviso">&times;</button>
       </div>
+      <div id="bannerDemandasDevolvidasHistorico" class="alert-banner-devolucao" style="display: none;"></div>
       <div class="card">
         <div class="card-header">
           <h2><i data-lucide="archive" style="width: 20px; height: 20px;"></i> Solicitações de Compras Registradas no Sistema</h2>
@@ -1819,7 +1900,7 @@
                   <th style="width: 80px; text-align: center;">Total Itens</th>
                   <th style="width: 115px; text-align: right;">Estimativa Total</th>
                   <th style="width: 95px; text-align: center;">Status</th>
-                  <th style="width: 290px; text-align: center;">Ações</th>
+                  <th style="min-width: 320px; text-align: center;">Ações</th>
                 </tr>
               </thead>
               <tbody id="corpoTabelaHistorico">
@@ -1861,6 +1942,9 @@
           </button>
           <button class="btn btn-primary" id="btnModalPesquisaMercado" onclick="pesquisarMercadoDoModal()" style="display: none; background: #4338ca; border-color: #4338ca;" title="Consultar Painel de Preços do Governo Federal (IN 65/2021 - Exclusivo Administrador)">
             <i data-lucide="bar-chart-3" style="width: 16px; height: 16px;"></i> Pesquisa de Mercado
+          </button>
+          <button class="btn btn-outline" id="btnModalDevolver" onclick="devolverSolicitacaoDoModal()" style="display: none; color: #c2410c; border-color: #fdba74; background: #fff7ed;" title="Devolver demanda ao solicitante com mensagem para edição (Administrador)">
+            <i data-lucide="undo-2" style="width: 16px; height: 16px;"></i> Devolver para Edição
           </button>
           <button class="btn btn-outline" id="btnModalExcluir" onclick="excluirSolicitacaoDoModal()" style="color: #dc2626; border-color: #fecaca; display: none;" title="Mover demanda para a Lixeira (Administrador)">
             <i data-lucide="trash-2" style="width: 16px; height: 16px;"></i> Excluir Demanda
@@ -2007,23 +2091,63 @@
         </div>
         <div class="form-group" style="margin-bottom: 1rem;">
           <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem; color: #334155;">Status da Solicitação *</label>
-          <select id="novoStatusDemandaSelect" class="form-control" style="width: 100%; padding: 0.65rem;">
+          <select id="novoStatusDemandaSelect" class="form-control" style="width: 100%; padding: 0.65rem;" onchange="aoAlterarSelectStatusModal()">
             <option value="Cadastrada">Cadastrada</option>
+            <option value="Enviada por E-mail">Enviada por E-mail</option>
             <option value="Em Análise">Em Análise (Secretaria)</option>
             <option value="Aprovada">Aprovada pela Direção</option>
             <option value="Encaminhada para Licitação">Encaminhada para Licitação</option>
             <option value="Finalizada">Finalizada / Atendida</option>
-            <option value="Rejeitada">Rejeitada / Devolvida</option>
+            <option value="Devolvida para Edição">Devolvida para Edição (Solicitante)</option>
+            <option value="Rejeitada">Rejeitada / Indeferida</option>
           </select>
         </div>
         <div class="form-group">
-          <label style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem; color: #334155;">Observação / Despacho Administrativo (Opcional)</label>
+          <label id="labelObsStatusDemanda" style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem; color: #334155;">Observação / Despacho Administrativo (Opcional)</label>
           <textarea id="obsStatusDemanda" class="form-control" rows="3" placeholder="Ex.: Número do processo SEI, dotação orçamentária ou orientação ao setor solicitante..." style="width: 100%;"></textarea>
         </div>
       </div>
       <div style="padding: 1rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 0.75rem;">
         <button type="button" class="btn btn-outline" onclick="fecharModalStatusDemanda()">Cancelar</button>
         <button type="button" class="btn btn-primary" onclick="confirmarAtualizacaoStatus()">Salvar Alteração</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL DE DEVOLUÇÃO DA DEMANDA PARA EDIÇÃO (ADMINISTRADOR) -->
+  <div id="modalDevolverDemanda" class="modal-overlay" style="z-index: 10055; display: none;" onclick="if(event.target===this) fecharModalDevolverDemanda()">
+    <div class="modal-card" style="max-width: 580px; width: 95%;">
+      <div class="card-header" style="background: #c2410c; color: white;">
+        <h2 style="color: white;"><i data-lucide="undo-2" style="width: 20px; height: 20px;"></i> Devolver Demanda para Edição</h2>
+        <button type="button" onclick="fecharModalDevolverDemanda()" style="background: transparent; border: none; color: white; cursor: pointer;">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+      <div class="card-body">
+        <input type="hidden" id="devolverDemandaId">
+        <div style="margin-bottom: 1rem;">
+          <h4 id="devolverDemandaTitulo" style="color: #9a3412; margin-bottom: 0.25rem;">Demanda #</h4>
+          <p id="devolverDemandaInfo" style="font-size: 0.85rem; color: var(--text-muted);"></p>
+        </div>
+        <div style="background: #fff7ed; border: 1px solid #fdba74; border-radius: 6px; padding: 0.75rem 0.9rem; font-size: 0.82rem; color: #7c2d12; margin-bottom: 1rem;">
+          Ao devolver, o status será alterado para <strong>Devolvida para Edição</strong> e o demandante verá sua mensagem em destaque assim que acessar o sistema para corrigir e reenviar a solicitação.
+        </div>
+        <div class="form-group" style="margin-bottom: 0.9rem;">
+          <label for="msgDevolucaoDemanda" style="display: block; font-size: 0.85rem; font-weight: 600; margin-bottom: 0.4rem; color: #334155;">
+            Mensagem / Orientação ao Demandante <span class="required">*</span>
+          </label>
+          <textarea id="msgDevolucaoDemanda" class="form-control" rows="4" required placeholder="Descreva claramente o que o demandante precisa ajustar, corrigir ou complementar (ex.: corrigir quantidade do item 2, informar link de cotação, detalhar especificação técnica)..." style="width: 100%;"></textarea>
+        </div>
+        <label style="display: flex; align-items: center; gap: 0.5rem; font-size: 0.84rem; color: #334155; cursor: pointer;">
+          <input type="checkbox" id="chkNotificarEmailDevolucao">
+          <span>Também abrir rascunho de e-mail no Gmail para avisar o demandante</span>
+        </label>
+      </div>
+      <div style="padding: 1rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: flex-end; gap: 0.75rem;">
+        <button type="button" class="btn btn-outline" onclick="fecharModalDevolverDemanda()">Cancelar</button>
+        <button type="button" id="btnConfirmarDevolucao" class="btn btn-primary" style="background: #ea580c; border-color: #ea580c;" onclick="confirmarDevolucaoDemanda()">
+          <i data-lucide="undo-2" style="width: 16px; height: 16px;"></i> Confirmar Devolução
+        </button>
       </div>
     </div>
   </div>
@@ -2184,6 +2308,8 @@
     let indiceSugestaoFocada = -1;
     let timerAutoSave = null;
     let demandaEmEdicaoId = null; // ID da demanda que está sendo editada (se houver)
+    let demandaEmEdicaoOriginal = null; // Metadados originais ({ id, status, observacoes_admin })
+    let indiceItemEditandoCesta = null; // Índice do item da cesta sendo editado
     let solicitacaoVisualizadaAtual = null; // Guarda o objeto aberto no modal
     let salvandoDemandaEmAndamento = false;
     let enviandoSolicitacaoEmAndamento = false;
@@ -2259,6 +2385,13 @@
       if (typeof demandasSupabase !== "undefined" && typeof demandasSupabase.sincronizarDemandasLocaisParaNuvem === "function") {
         demandasSupabase.sincronizarDemandasLocaisParaNuvem().catch(err => {
           console.warn("Aviso na sincronização de demandas:", err);
+        });
+      }
+
+      // Verificar se o usuário possui demandas devolvidas para edição
+      if (typeof authService !== "undefined" && authService.obterSessao()) {
+        verificarDemandasDevolvidasUsuario().catch(err => {
+          console.warn("Aviso ao verificar demandas devolvidas:", err);
         });
       }
     });
@@ -2412,17 +2545,21 @@
         return;
       }
 
-      let htmlItens = itens.map((it, idx) => `
+      let htmlItens = itens.map((it, idx) => {
+        const catSug = inferirCategoriaDoItem(it);
+        return `
         <div class="suggestion-item" data-idx="${idx}" onclick="selecionarItemDoCatalogo(${idx})">
           <div class="suggestion-main">${escapeHtml(it.descricao)}</div>
           <div class="suggestion-badges">
             <span class="badge badge-primary">Código: ${escapeHtml(it.codigo)}</span>
+            <span class="badge ${getBadgeClassCategoria(catSug)}">${escapeHtml(catSug)}</span>
             <span class="badge badge-subelem">${escapeHtml(it.desc_subelemento || 'Geral')}</span>
             <span class="badge badge-secondary">Unid: ${escapeHtml(it.unidade)}</span>
             <span class="badge badge-success">✓ Ativo</span>
           </div>
         </div>
-      `).join("");
+      `;
+      }).join("");
 
       // Opção permanente no fim das sugestões para cadastrar item fora do catálogo
       htmlItens += `
@@ -2481,21 +2618,121 @@
       });
     }
 
+    // HELPERS DE CATEGORIA POR ITEM E STATUS DE DEVOLUÇÃO
+    function isDemandaDevolvida(d) {
+      const st = (d && d.status ? String(d.status) : "").toLowerCase().trim();
+      return st.includes("devolvid");
+    }
+
+    function normalizarCategoriaItem(cat) {
+      const s = String(cat || "").toLowerCase().trim();
+      if (!s) return "";
+      if (s.includes("permanente")) return "Permanente";
+      if (s.includes("servi")) return "Serviços";
+      if (s.includes("consumo")) return "Consumo";
+      return "";
+    }
+
+    function inferirCategoriaDoItem(item, categoriaDemandaFallback = "") {
+      if (!item || typeof item !== "object") {
+        const fb = normalizarCategoriaItem(categoriaDemandaFallback);
+        return fb || "Consumo";
+      }
+      const catExplicita = normalizarCategoriaItem(item.categoria_item || item.categoria);
+      if (catExplicita) return catExplicita;
+
+      const elem = String(item.elemento || "").trim();
+      const descElem = String(item.desc_elemento || "").toUpperCase();
+      const unid = String(item.unidade || "").toUpperCase();
+
+      if (elem === "449052" || descElem.includes("PERMANENTE")) return "Permanente";
+      if (descElem.includes("SERVI") || unid.includes("SERVI")) return "Serviços";
+      if (elem === "339030" || elem === "449030" || elem === "339032" || descElem.includes("CONSUMO")) return "Consumo";
+
+      const fbRaw = String(categoriaDemandaFallback || "").toLowerCase();
+      if (fbRaw === "permanente") return "Permanente";
+      if (fbRaw === "serviços" || fbRaw === "servicos") return "Serviços";
+      if (fbRaw === "consumo") return "Consumo";
+      return "Consumo";
+    }
+
+    function obterSubtotaisPorCategoria(itens, categoriaFallback = "") {
+      const resumo = {
+        Consumo: { qtdItens: 0, valor: 0 },
+        Permanente: { qtdItens: 0, valor: 0 },
+        "Serviços": { qtdItens: 0, valor: 0 }
+      };
+      (Array.isArray(itens) ? itens : []).forEach(it => {
+        const cat = inferirCategoriaDoItem(it, categoriaFallback);
+        const qtd = Math.max(1, Number(it.quantidade || 1));
+        const vUnit = Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0));
+        const vTot = Number(it.valor_total_estimado !== undefined ? it.valor_total_estimado : (it.valor_total !== undefined ? it.valor_total : qtd * vUnit));
+        if (!resumo[cat]) resumo[cat] = { qtdItens: 0, valor: 0 };
+        resumo[cat].qtdItens += 1;
+        resumo[cat].valor += vTot;
+      });
+      return resumo;
+    }
+
+    function calcularResumoCategoriasDemanda(itens, categoriaFallback = "") {
+      const subtotais = obterSubtotaisPorCategoria(itens, categoriaFallback);
+      const presentes = ["Consumo", "Permanente", "Serviços"].filter(c => subtotais[c] && subtotais[c].qtdItens > 0);
+      if (presentes.length === 0) return categoriaFallback || "Consumo";
+      if (presentes.length === 1) return presentes[0];
+      if (presentes.length === 2) return `${presentes[0]} e ${presentes[1]}`;
+      return `${presentes[0]}, ${presentes[1]} e ${presentes[2]}`;
+    }
+
+    function getBadgeClassCategoria(cat) {
+      const c = normalizarCategoriaItem(cat) || "Consumo";
+      if (c === "Permanente") return "badge-cat-permanente";
+      if (c === "Serviços") return "badge-cat-servicos";
+      return "badge-cat-consumo";
+    }
+
+    function renderizarBadgesCategoriasDemanda(sol) {
+      const subtotais = obterSubtotaisPorCategoria(sol?.itens || [], sol?.categoria || "");
+      const presentes = ["Consumo", "Permanente", "Serviços"].filter(c => subtotais[c] && subtotais[c].qtdItens > 0);
+      if (presentes.length === 0) {
+        const cat = sol?.categoria || "Consumo";
+        return `<span class="badge ${getBadgeClassCategoria(cat)}">${escapeHtml(cat)}</span>`;
+      }
+      return presentes.map(c =>
+        `<span class="badge ${getBadgeClassCategoria(c)}" title="${subtotais[c].qtdItens} item(ns) de ${escapeHtml(c)}">${escapeHtml(c)} (${subtotais[c].qtdItens})</span>`
+      ).join(" ");
+    }
+
+    function preencherPainelItem(item) {
+      if (!item) return;
+      document.getElementById("prevDescricao").innerText = item.descricao || "-";
+      document.getElementById("prevCodigo").innerText = item.codigo || "-";
+      document.getElementById("prevId").innerText = item.id_item || "-";
+      document.getElementById("prevUnidade").innerText = item.unidade || "UN";
+      document.getElementById("prevElemento").innerText = `${item.elemento || "-"} - ${item.desc_elemento || "-"}`;
+      document.getElementById("prevSubelemento").innerText = `${item.subelemento || "-"} - ${item.desc_subelemento || "-"}`;
+      const selCat = document.getElementById("itemCategoria");
+      if (selCat) {
+        selCat.value = inferirCategoriaDoItem(item);
+      }
+      document.getElementById("painelItemPuxado").classList.add("show");
+    }
+
     // AO SELECIONAR UM ITEM: PUXAR DADOS AUTOMATICAMENTE
     function selecionarItemDoCatalogo(idx) {
       const item = sugestoesAtuais[idx];
       if (!item) return;
 
+      indiceItemEditandoCesta = null;
+      const btnCat = document.getElementById("btnInserirItemCatalogo");
+      if (btnCat) btnCat.innerHTML = `<i data-lucide="plus" style="width: 18px; height: 18px;"></i> Inserir Item na Demanda`;
+      const btnCanc = document.getElementById("btnCancelarEdicaoItemCatalogo");
+      if (btnCanc) btnCanc.style.display = "none";
+
       fecharFormularioItemPersonalizado();
       itemSelecionadoAtual = item;
       fecharSugestoes();
 
-      document.getElementById("prevDescricao").innerText = item.descricao;
-      document.getElementById("prevCodigo").innerText = item.codigo;
-      document.getElementById("prevId").innerText = item.id_item || "-";
-      document.getElementById("prevUnidade").innerText = item.unidade || "UN";
-      document.getElementById("prevElemento").innerText = `${item.elemento} - ${item.desc_elemento}`;
-      document.getElementById("prevSubelemento").innerText = `${item.subelemento} - ${item.desc_subelemento}`;
+      preencherPainelItem(item);
 
       // Reset dos campos do item
       document.getElementById("itemQtd").value = "1";
@@ -2503,9 +2740,9 @@
       document.getElementById("itemPrioridade").value = "Média";
       document.getElementById("itemLinks").value = "";
       document.getElementById("itemJustificativa").value = "";
-            document.getElementById("itemValorTotal").value = "R$ 0,00";
+      document.getElementById("itemValorTotal").value = "R$ 0,00";
 
-      document.getElementById("painelItemPuxado").classList.add("show");
+      if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons();
       document.getElementById("itemQtd").focus();
     }
 
@@ -2520,7 +2757,7 @@
     // ========================================================================
     // GESTÃO DE ITENS FORA DO CATÁLOGO (PERSONALIZADOS / SEM CATMAT)
     // ========================================================================
-    function abrirFormularioItemPersonalizado(nomeInicial) {
+    function abrirFormularioItemPersonalizado(nomeInicial, itemExistente = null) {
       fecharSugestoes();
       const painelPuxado = document.getElementById("painelItemPuxado");
       if (painelPuxado) painelPuxado.classList.remove("show");
@@ -2531,20 +2768,39 @@
       painelCustom.style.display = "block";
 
       const campoDesc = document.getElementById("customDescricao");
-      if (nomeInicial && typeof nomeInicial === "string" && nomeInicial.trim()) {
-        campoDesc.value = nomeInicial.trim();
-      } else {
-        campoDesc.value = "";
-      }
+      const selCat = document.getElementById("customCategoria");
+      const btnCustom = document.getElementById("btnInserirItemCustom");
 
-      document.getElementById("customCodigo").value = "NÃO CONSTA NO CATMAT";
-      document.getElementById("customUnidade").value = "UN";
-      document.getElementById("customQtd").value = "1";
-      document.getElementById("customValorUnit").value = "";
-      document.getElementById("customValorTotal").value = "R$ 0,00";
-      document.getElementById("customPrioridade").value = "Média";
-      document.getElementById("customLinks").value = "";
-      document.getElementById("customJustificativa").value = "";
+      if (itemExistente) {
+        campoDesc.value = itemExistente.descricao || "";
+        if (selCat) selCat.value = inferirCategoriaDoItem(itemExistente);
+        document.getElementById("customCodigo").value = itemExistente.codigo || "NÃO CONSTA NO CATMAT";
+        document.getElementById("customUnidade").value = itemExistente.unidade || "UN";
+        document.getElementById("customQtd").value = String(itemExistente.quantidade || 1);
+        document.getElementById("customValorUnit").value = itemExistente.valor_unitario > 0 ? String(itemExistente.valor_unitario) : "";
+        document.getElementById("customPrioridade").value = itemExistente.prioridade || "Média";
+        document.getElementById("customLinks").value = itemExistente.links || "";
+        document.getElementById("customJustificativa").value = itemExistente.especificacoes || itemExistente.observacoes || "";
+        calcularTotalItemCustom();
+        if (btnCustom) btnCustom.innerHTML = `<i data-lucide="check" style="width: 18px; height: 18px;"></i> Atualizar Item na Demanda`;
+      } else {
+        indiceItemEditandoCesta = null;
+        if (nomeInicial && typeof nomeInicial === "string" && nomeInicial.trim()) {
+          campoDesc.value = nomeInicial.trim();
+        } else {
+          campoDesc.value = "";
+        }
+        if (selCat) selCat.value = "Consumo";
+        document.getElementById("customCodigo").value = "NÃO CONSTA NO CATMAT";
+        document.getElementById("customUnidade").value = "UN";
+        document.getElementById("customQtd").value = "1";
+        document.getElementById("customValorUnit").value = "";
+        document.getElementById("customValorTotal").value = "R$ 0,00";
+        document.getElementById("customPrioridade").value = "Média";
+        document.getElementById("customLinks").value = "";
+        document.getElementById("customJustificativa").value = "";
+        if (btnCustom) btnCustom.innerHTML = `<i data-lucide="plus" style="width: 18px; height: 18px;"></i> Inserir Item Fora do Catálogo`;
+      }
 
       campoDesc.focus();
       painelCustom.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -2554,6 +2810,9 @@
     function fecharFormularioItemPersonalizado() {
       const painelCustom = document.getElementById("painelItemCustomizado");
       if (painelCustom) painelCustom.style.display = "none";
+      indiceItemEditandoCesta = null;
+      const btnCustom = document.getElementById("btnInserirItemCustom");
+      if (btnCustom) btnCustom.innerHTML = `<i data-lucide="plus" style="width: 18px; height: 18px;"></i> Inserir Item Fora do Catálogo`;
     }
 
     function calcularTotalItemCustom() {
@@ -2585,6 +2844,7 @@
         return;
       }
 
+      const categoriaItem = document.getElementById("customCategoria")?.value || "Consumo";
       const codigo = (document.getElementById("customCodigo").value || "").trim() || "NÃO CONSTA NO CATMAT";
       const unidade = (document.getElementById("customUnidade").value || "UN").trim();
       const vUnit = parseFloat(document.getElementById("customValorUnit").value) || 0;
@@ -2592,15 +2852,26 @@
       const links = (document.getElementById("customLinks").value || "").trim();
       const specs = (document.getElementById("customJustificativa").value || "").trim();
 
+      let elemCode = "339030";
+      let elemDesc = "MATERIAL DE CONSUMO";
+      if (categoriaItem === "Permanente") {
+        elemCode = "449052";
+        elemDesc = "EQUIPAMENTOS E MATERIAL PERMANENTE";
+      } else if (categoriaItem === "Serviços") {
+        elemCode = "339039";
+        elemDesc = "OUTROS SERVIÇOS DE TERCEIROS";
+      }
+
       const novoItem = {
         id_item: "CUSTOM",
         codigo: codigo,
         descricao: desc,
         unidade: unidade,
-        elemento: "339030",
-        desc_elemento: "Material",
+        elemento: elemCode,
+        desc_elemento: elemDesc,
         subelemento: "99",
         desc_subelemento: "Material Fora do Catálogo",
+        categoria_item: categoriaItem,
         quantidade: qtd,
         valor_unitario: vUnit,
         valor_total: qtd * vUnit,
@@ -2610,13 +2881,19 @@
         fora_catalogo: true
       };
 
-      itensDaDemanda.push(novoItem);
+      const estavaEditando = indiceItemEditandoCesta !== null && indiceItemEditandoCesta >= 0 && indiceItemEditandoCesta < itensDaDemanda.length;
+      if (estavaEditando) {
+        itensDaDemanda[indiceItemEditandoCesta] = novoItem;
+      } else {
+        itensDaDemanda.push(novoItem);
+      }
+
       renderizarTabelaCesta();
       dispararAutoSave();
 
       fecharFormularioItemPersonalizado();
       document.getElementById("campoBuscaMaterial").value = "";
-      mostrarToast("Item personalizado adicionado à demanda com sucesso!", "success");
+      mostrarToast(estavaEditando ? "Item atualizado na demanda com sucesso!" : "Item personalizado adicionado à demanda com sucesso!", "success");
     }
 
     function adicionarItemNaDemanda() {
@@ -2638,6 +2915,7 @@
         return;
       }
 
+      const categoriaItem = document.getElementById("itemCategoria")?.value || inferirCategoriaDoItem(itemSelecionadoAtual);
       const vUnit = parseFloat(document.getElementById("itemValorUnit").value) || 0;
       const prioridade = document.getElementById("itemPrioridade").value || "Média";
       const links = document.getElementById("itemLinks").value.trim();
@@ -2645,6 +2923,7 @@
 
       const novoItem = {
         ...itemSelecionadoAtual,
+        categoria_item: categoriaItem,
         quantidade: qtd,
         valor_unitario: vUnit,
         valor_total: qtd * vUnit,
@@ -2653,7 +2932,19 @@
         especificacoes: specs
       };
 
-      itensDaDemanda.push(novoItem);
+      const estavaEditando = indiceItemEditandoCesta !== null && indiceItemEditandoCesta >= 0 && indiceItemEditandoCesta < itensDaDemanda.length;
+      if (estavaEditando) {
+        itensDaDemanda[indiceItemEditandoCesta] = novoItem;
+      } else {
+        itensDaDemanda.push(novoItem);
+      }
+      indiceItemEditandoCesta = null;
+
+      const btnCat = document.getElementById("btnInserirItemCatalogo");
+      if (btnCat) btnCat.innerHTML = `<i data-lucide="plus" style="width: 18px; height: 18px;"></i> Inserir Item na Demanda`;
+      const btnCanc = document.getElementById("btnCancelarEdicaoItemCatalogo");
+      if (btnCanc) btnCanc.style.display = "none";
+
       renderizarTabelaCesta();
       dispararAutoSave();
 
@@ -2663,10 +2954,71 @@
       document.getElementById("campoBuscaMaterial").value = "";
       document.getElementById("campoBuscaMaterial").focus();
 
-      mostrarToast("Item adicionado à demanda com sucesso!", "success");
+      mostrarToast(estavaEditando ? "Item atualizado na demanda com sucesso!" : "Item adicionado à demanda com sucesso!", "success");
+    }
+
+    function editarItemCesta(idx) {
+      const it = itensDaDemanda[idx];
+      if (!it) return;
+
+      indiceItemEditandoCesta = idx;
+
+      if (it.fora_catalogo || it.id_item === "CUSTOM") {
+        abrirFormularioItemPersonalizado("", it);
+        indiceItemEditandoCesta = idx;
+        return;
+      }
+
+      fecharFormularioItemPersonalizado();
+      indiceItemEditandoCesta = idx;
+      itemSelecionadoAtual = { ...it };
+      preencherPainelItem(itemSelecionadoAtual);
+
+      const selCat = document.getElementById("itemCategoria");
+      if (selCat) selCat.value = inferirCategoriaDoItem(it);
+      document.getElementById("itemQtd").value = String(it.quantidade || 1);
+      document.getElementById("itemValorUnit").value = it.valor_unitario > 0 ? String(it.valor_unitario) : "";
+      document.getElementById("itemPrioridade").value = it.prioridade || "Média";
+      document.getElementById("itemLinks").value = it.links || "";
+      document.getElementById("itemJustificativa").value = it.especificacoes || it.observacoes || "";
+      calcularTotalItem();
+
+      const btnCat = document.getElementById("btnInserirItemCatalogo");
+      if (btnCat) btnCat.innerHTML = `<i data-lucide="check" style="width: 18px; height: 18px;"></i> Atualizar Item na Demanda`;
+      const btnCanc = document.getElementById("btnCancelarEdicaoItemCatalogo");
+      if (btnCanc) btnCanc.style.display = "inline-flex";
+
+      if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons();
+      document.getElementById("painelItemPuxado").scrollIntoView({ behavior: "smooth", block: "nearest" });
+      document.getElementById("itemQtd").focus();
+    }
+
+    function cancelarEdicaoItemCesta() {
+      indiceItemEditandoCesta = null;
+      itemSelecionadoAtual = null;
+      document.getElementById("painelItemPuxado").classList.remove("show");
+      const btnCat = document.getElementById("btnInserirItemCatalogo");
+      if (btnCat) btnCat.innerHTML = `<i data-lucide="plus" style="width: 18px; height: 18px;"></i> Inserir Item na Demanda`;
+      const btnCanc = document.getElementById("btnCancelarEdicaoItemCatalogo");
+      if (btnCanc) btnCanc.style.display = "none";
+      if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons();
+    }
+
+    function alterarCategoriaItemCesta(idx, novaCategoria) {
+      if (!itensDaDemanda[idx]) return;
+      const catNorm = normalizarCategoriaItem(novaCategoria) || "Consumo";
+      itensDaDemanda[idx].categoria_item = catNorm;
+      renderizarTabelaCesta();
+      dispararAutoSave();
     }
 
     function removerItemCesta(idx) {
+      if (indiceItemEditandoCesta === idx) {
+        cancelarEdicaoItemCesta();
+        fecharFormularioItemPersonalizado();
+      } else if (indiceItemEditandoCesta !== null && idx < indiceItemEditandoCesta) {
+        indiceItemEditandoCesta -= 1;
+      }
       itensDaDemanda.splice(idx, 1);
       renderizarTabelaCesta();
       dispararAutoSave();
@@ -2688,18 +3040,22 @@
       const tbody = document.getElementById("corpoTabelaCesta");
       const contador = document.getElementById("contadorItensCesta");
       const totalGeralEl = document.getElementById("valorTotalGeral");
+      const resumoCatEl = document.getElementById("resumoCategoriasCesta");
+      const subtotaisBannerEl = document.getElementById("subtotaisPorCategoriaBanner");
 
       contador.innerText = `${itensDaDemanda.length} ${itensDaDemanda.length === 1 ? 'item' : 'itens'} na lista`;
 
       if (itensDaDemanda.length === 0) {
         tbody.innerHTML = `
           <tr id="linhaVaziaCesta">
-            <td colspan="9" class="empty-state">
+            <td colspan="10" class="empty-state">
               <i data-lucide="package-open" style="width: 48px; height: 48px; display: inline-block;"></i>
               <p>Nenhum item adicionado ainda. Pesquise e selecione os materiais acima.</p>
             </td>
           </tr>
         `;
+        if (resumoCatEl) resumoCatEl.innerHTML = "";
+        if (subtotaisBannerEl) subtotaisBannerEl.innerHTML = "";
         totalGeralEl.innerText = "R$ 0,00";
         lucide.createIcons();
         return;
@@ -2707,9 +3063,13 @@
 
       let somaGeral = 0;
       tbody.innerHTML = itensDaDemanda.map((it, idx) => {
-        somaGeral += it.valor_total;
+        const vUnit = Number(it.valor_unitario || 0);
+        const vTot = Number(it.valor_total !== undefined ? it.valor_total : (Number(it.quantidade || 1) * vUnit));
+        somaGeral += vTot;
         const prioBadge = `<span class="badge ${getBadgeClassPrioridade(it.prioridade)}">${escapeHtml(it.prioridade || 'Média')}</span>`;
-        
+        const catItem = inferirCategoriaDoItem(it);
+        const catBadgeClass = getBadgeClassCategoria(catItem);
+
         let linksHtml = '';
         if (it.links) {
           linksHtml = `
@@ -2728,6 +3088,13 @@
                 : `<span class="badge badge-primary" style="font-family: monospace;">${escapeHtml(it.codigo)}</span><div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 2px;">ID: ${escapeHtml(it.id_item || '-')}</div>`
               }
             </td>
+            <td style="text-align: center;">
+              <select class="select-cat-cesta ${catBadgeClass}" onchange="alterarCategoriaItemCesta(${idx}, this.value)" title="Alterar tipo do item (Consumo, Permanente ou Serviços)">
+                <option value="Consumo" ${catItem === 'Consumo' ? 'selected' : ''}>Consumo</option>
+                <option value="Permanente" ${catItem === 'Permanente' ? 'selected' : ''}>Permanente</option>
+                <option value="Serviços" ${catItem === 'Serviços' ? 'selected' : ''}>Serviços</option>
+              </select>
+            </td>
             <td>
               <strong style="color: #1e3a8a;">${escapeHtml(it.descricao)}</strong>
               ${it.especificacoes ? `<div style="font-size: 0.78rem; color: #475569; margin-top: 3px;"><strong>Espec.:</strong> ${escapeHtml(it.especificacoes)}</div>` : ''}
@@ -2736,16 +3103,34 @@
             <td style="text-align: center;">${prioBadge}</td>
             <td><strong>${escapeHtml(it.unidade)}</strong></td>
             <td style="text-align: right; font-weight: 600;">${it.quantidade}</td>
-            <td style="text-align: right;">${it.valor_unitario > 0 ? formatarMoeda(it.valor_unitario) : '<span style="color: var(--text-muted);">-</span>'}</td>
-            <td style="text-align: right; font-weight: 700; color: var(--primary);">${it.valor_total > 0 ? formatarMoeda(it.valor_total) : '<span style="color: var(--text-muted);">-</span>'}</td>
-            <td style="text-align: center;">
-              <button type="button" class="btn btn-danger-sm" onclick="removerItemCesta(${idx})" title="Remover item">
-                <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
-              </button>
+            <td style="text-align: right;">${vUnit > 0 ? formatarMoeda(vUnit) : '<span style="color: var(--text-muted);">-</span>'}</td>
+            <td style="text-align: right; font-weight: 700; color: var(--primary);">${vTot > 0 ? formatarMoeda(vTot) : '<span style="color: var(--text-muted);">-</span>'}</td>
+            <td style="text-align: center; white-space: nowrap;">
+              <div style="display: inline-flex; gap: 0.3rem; align-items: center;">
+                <button type="button" class="btn-edit-sm" onclick="editarItemCesta(${idx})" title="Editar este item">
+                  <i data-lucide="pencil" style="width: 13px; height: 13px;"></i>
+                </button>
+                <button type="button" class="btn btn-danger-sm" onclick="removerItemCesta(${idx})" title="Remover item">
+                  <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i>
+                </button>
+              </div>
             </td>
           </tr>
         `;
       }).join("");
+
+      const subtotais = obterSubtotaisPorCategoria(itensDaDemanda);
+      const presentes = ["Consumo", "Permanente", "Serviços"].filter(c => subtotais[c].qtdItens > 0);
+      if (resumoCatEl) {
+        resumoCatEl.innerHTML = presentes.map(c =>
+          `<span class="badge ${getBadgeClassCategoria(c)}">${escapeHtml(c)}: ${subtotais[c].qtdItens}</span>`
+        ).join("");
+      }
+      if (subtotaisBannerEl) {
+        subtotaisBannerEl.innerHTML = presentes.map(c =>
+          `<span class="badge ${getBadgeClassCategoria(c)}">${escapeHtml(c)} (${subtotais[c].qtdItens}): ${formatarMoeda(subtotais[c].valor)}</span>`
+        ).join("");
+      }
 
       totalGeralEl.innerText = formatarMoeda(somaGeral);
       lucide.createIcons();
@@ -2783,7 +3168,7 @@
         const setor = (document.getElementById("setorSolicitante")?.value || "").trim();
         const siape = (document.getElementById("siape")?.value || "").trim();
         const email = (document.getElementById("email")?.value || "").trim();
-        const categoria = document.getElementById("categoria")?.value || "Consumo";
+        const categoria = calcularResumoCategoriasDemanda(itensDaDemanda);
         const justificativaGeral = (document.getElementById("justificativaGeral")?.value || "").trim();
 
         // Se estiver tudo completamente vazio e não for edição de demanda, não cria rascunho vazio
@@ -2794,6 +3179,7 @@
 
         const rascunho = {
           demandaEmEdicaoId: demandaEmEdicaoId || null,
+          demandaEmEdicaoOriginal: demandaEmEdicaoOriginal || null,
           nome: nome,
           setor: setor,
           siape: siape,
@@ -2803,11 +3189,12 @@
           itens: itensDaDemanda,
           itemPendente: itemSelecionadoAtual ? {
             item: itemSelecionadoAtual,
+            categoria: document.getElementById("itemCategoria")?.value || inferirCategoriaDoItem(itemSelecionadoAtual),
             qtd: document.getElementById("itemQtd")?.value || "1",
             vUnit: document.getElementById("itemValorUnit")?.value || "",
             prioridade: document.getElementById("itemPrioridade")?.value || "Média",
             links: document.getElementById("itemLinks")?.value || "",
-            especificacoes: document.getElementById("itemEspecificacoes")?.value || ""
+            especificacoes: document.getElementById("itemJustificativa")?.value || ""
           } : null,
           atualizadoEm: new Date().toLocaleTimeString("pt-BR", {hour: '2-digit', minute: '2-digit', second: '2-digit'}),
           atualizadoDataHora: new Date().toISOString()
@@ -2846,17 +3233,20 @@
 
         if (rascunho.demandaEmEdicaoId) {
           demandaEmEdicaoId = rascunho.demandaEmEdicaoId;
+          demandaEmEdicaoOriginal = rascunho.demandaEmEdicaoOriginal || null;
         }
 
         if (rascunho.nome) { document.getElementById("nomeSolicitante").value = rascunho.nome; restaurouAlgo = true; }
         if (rascunho.setor) { document.getElementById("setorSolicitante").value = rascunho.setor; restaurouAlgo = true; }
         if (rascunho.siape) { document.getElementById("siape").value = rascunho.siape; restaurouAlgo = true; }
         if (rascunho.email) { document.getElementById("email").value = rascunho.email; restaurouAlgo = true; }
-        if (rascunho.categoria) { document.getElementById("categoria").value = rascunho.categoria; }
         if (rascunho.justificativaGeral) { document.getElementById("justificativaGeral").value = rascunho.justificativaGeral; restaurouAlgo = true; }
 
         if (Array.isArray(rascunho.itens) && rascunho.itens.length > 0) {
-          itensDaDemanda = rascunho.itens;
+          itensDaDemanda = rascunho.itens.map(it => ({
+            ...it,
+            categoria_item: inferirCategoriaDoItem(it, rascunho.categoria || "")
+          }));
           renderizarTabelaCesta();
           restaurouAlgo = true;
         }
@@ -2865,13 +3255,20 @@
         if (rascunho.itemPendente && rascunho.itemPendente.item) {
           itemSelecionadoAtual = rascunho.itemPendente.item;
           preencherPainelItem(rascunho.itemPendente.item);
+          if (rascunho.itemPendente.categoria && document.getElementById("itemCategoria")) {
+            document.getElementById("itemCategoria").value = rascunho.itemPendente.categoria;
+          }
           if (rascunho.itemPendente.qtd) document.getElementById("itemQtd").value = rascunho.itemPendente.qtd;
           if (rascunho.itemPendente.vUnit) document.getElementById("itemValorUnit").value = rascunho.itemPendente.vUnit;
           if (rascunho.itemPendente.prioridade) document.getElementById("itemPrioridade").value = rascunho.itemPendente.prioridade;
           if (rascunho.itemPendente.links) document.getElementById("itemLinks").value = rascunho.itemPendente.links;
-          if (rascunho.itemPendente.especificacoes) document.getElementById("itemEspecificacoes").value = rascunho.itemPendente.especificacoes;
+          if (rascunho.itemPendente.especificacoes) document.getElementById("itemJustificativa").value = rascunho.itemPendente.especificacoes;
           calcularTotalItem();
           restaurouAlgo = true;
+        }
+
+        if (demandaEmEdicaoId) {
+          atualizarBannerEdicaoDemanda();
         }
 
         if (restaurouAlgo && (itensDaDemanda.length > 0 || (rascunho.justificativaGeral && rascunho.justificativaGeral.trim().length > 0))) {
@@ -2893,6 +3290,70 @@
       } catch (err) {
         console.warn("Erro ao restaurar rascunho:", err);
       }
+    }
+
+    function atualizarBannerEdicaoDemanda() {
+      const banner = document.getElementById("bannerEdicaoDemanda");
+      if (!banner) return;
+
+      if (!demandaEmEdicaoId) {
+        banner.style.display = "none";
+        banner.innerHTML = "";
+        return;
+      }
+
+      const eraDevolvida = demandaEmEdicaoOriginal && isDemandaDevolvida(demandaEmEdicaoOriginal);
+      const msgDevolucao = (demandaEmEdicaoOriginal && demandaEmEdicaoOriginal.observacoes_admin) ? demandaEmEdicaoOriginal.observacoes_admin : "";
+
+      if (eraDevolvida) {
+        banner.className = "alert-banner-devolucao";
+        banner.style.display = "block";
+        banner.innerHTML = `
+          <div style="display: flex; justify-content: space-between; align-items: flex-start; gap: 0.75rem; flex-wrap: wrap;">
+            <div style="flex: 1;">
+              <div style="font-size: 0.95rem; font-weight: 700; color: #9a3412; display: flex; align-items: center; gap: 0.45rem;">
+                <span>↩️ Editando Demanda #${escapeHtml(String(demandaEmEdicaoId))} &mdash; Devolvida para Edição</span>
+              </div>
+              ${msgDevolucao ? `
+                <div style="margin-top: 0.5rem; background: #ffffff; border: 1px solid #fed7aa; border-radius: 6px; padding: 0.65rem 0.85rem; font-size: 0.85rem; color: #1e293b;">
+                  <strong style="color: #c2410c;">Mensagem do Administrador / Secretaria:</strong><br>
+                  <span style="white-space: pre-wrap;">${escapeHtml(msgDevolucao)}</span>
+                </div>
+              ` : ''}
+              <p style="font-size: 0.8rem; color: #9a3412; margin-top: 0.45rem;">
+                Faça as correções solicitadas abaixo e clique em <strong>Salvar Demanda no Sistema</strong> ou <strong>Enviar para Suprimentos por E-mail</strong> para reenviar.
+              </p>
+            </div>
+            <button type="button" class="btn btn-outline" style="background: white; border-color: #fdba74; color: #9a3412; font-size: 0.78rem; padding: 0.4rem 0.75rem;" onclick="cancelarEdicaoDemanda()">
+              Cancelar Edição
+            </button>
+          </div>
+        `;
+      } else {
+        banner.className = "alert-banner-rascunho";
+        banner.style.display = "flex";
+        banner.innerHTML = `
+          <div style="display: flex; align-items: center; gap: 0.65rem;">
+            <span style="font-size: 1.2rem;">✏️</span>
+            <div>
+              <strong style="color: #0369a1; font-size: 0.9rem;">Editando Demanda nº #${escapeHtml(String(demandaEmEdicaoId))}</strong>
+              <p style="font-size: 0.8rem; color: #0c4a6e; margin-top: 2px;">Altere os dados ou itens necessários e salve para atualizar a demanda.</p>
+            </div>
+          </div>
+          <button type="button" class="btn btn-outline" style="background: white; font-size: 0.78rem; padding: 0.4rem 0.75rem;" onclick="cancelarEdicaoDemanda()">
+            Cancelar Edição
+          </button>
+        `;
+      }
+    }
+
+    function cancelarEdicaoDemanda() {
+      limparFormulario();
+      removerRascunhoLocal();
+      if (typeof authService !== "undefined" && typeof authService.atualizarInterfaceUsuario === "function") {
+        authService.atualizarInterfaceUsuario();
+      }
+      mostrarToast("Edição da demanda cancelada.", "info");
     }
 
     function fecharBannerRascunho() {
@@ -2979,7 +3440,7 @@
       const setor = (document.getElementById("setorSolicitante").value || "").trim();
       const siape = (document.getElementById("siape").value || "").trim();
       const email = (document.getElementById("email").value || "").trim();
-      const categoria = document.getElementById("categoria").value;
+      const categoria = calcularResumoCategoriasDemanda(itensDaDemanda);
       const justificativaGeral = (document.getElementById("justificativaGeral").value || "").trim();
 
       if (!nome || !setor || !siape || !email || !justificativaGeral) {
@@ -3001,9 +3462,27 @@
       }
 
       try {
-        const totalDemanda = itensDaDemanda.reduce((acc, it) => acc + (it.quantidade * it.valor_unitario), 0);
+        const totalDemanda = itensDaDemanda.reduce((acc, it) => acc + (Number(it.quantidade || 1) * Number(it.valor_unitario || 0)), 0);
+        const eraDevolvida = Boolean(demandaEmEdicaoId && demandaEmEdicaoOriginal && isDemandaDevolvida(demandaEmEdicaoOriginal));
+
+        let statusDestino = "Cadastrada";
+        let obsAdminAtualizada = undefined;
+        if (demandaEmEdicaoId) {
+          if (eraDevolvida) {
+            statusDestino = "Cadastrada";
+            const agoraStr = new Date().toLocaleDateString("pt-BR") + " " + new Date().toLocaleTimeString("pt-BR", {hour: '2-digit', minute: '2-digit'});
+            const obsBase = String(demandaEmEdicaoOriginal?.observacoes_admin || "")
+              .replace(/\n?\[Editada pelo solicitante em [^\]]+\]/g, "")
+              .trim();
+            obsAdminAtualizada = obsBase ? `${obsBase}\n[Editada pelo solicitante em ${agoraStr}]` : `[Editada pelo solicitante em ${agoraStr}]`;
+          } else if (demandaEmEdicaoOriginal?.status) {
+            statusDestino = demandaEmEdicaoOriginal.status;
+          }
+        }
 
         const dados = {
+          status: statusDestino,
+          ...(obsAdminAtualizada !== undefined ? { observacoes_admin: obsAdminAtualizada } : {}),
           solicitante: {
             nome: nome,
             setor: setor,
@@ -3022,6 +3501,8 @@
             subelemento: it.subelemento,
             desc_subelemento: it.desc_subelemento,
             unidade: it.unidade,
+            categoria_item: inferirCategoriaDoItem(it),
+            fora_catalogo: Boolean(it.fora_catalogo || it.id_item === "CUSTOM"),
             quantidade: it.quantidade,
             valor_unitario: it.valor_unitario,
             prioridade: it.prioridade || 'Média',
@@ -3091,6 +3572,8 @@
               email: dados.solicitante.email,
               categoria: dados.solicitante.categoria,
               justificativa: dados.solicitante.justificativa,
+              status: statusDestino,
+              ...(obsAdminAtualizada !== undefined ? { observacoes_admin: obsAdminAtualizada } : {}),
               total_itens: dados.itens.length,
               estimativa_total: totalDemanda,
               itens: itensFormatados,
@@ -3124,11 +3607,17 @@
         if (!salvouSupabase && modoEstatico) {
           mostrarToast(`Atenção: Não foi possível sincronizar com o Supabase. Demanda nº ${registroId} salva temporariamente apenas neste navegador!`, "warning");
         } else if (!gerenciarLockExterno) {
-          const msgSucesso = `Demanda nº ${registroId} ${demandaEmEdicaoId ? "atualizada" : "cadastrada"} no Supabase com sucesso! Todos os administradores têm acesso.`;
+          const msgSucesso = eraDevolvida
+            ? `✓ Demanda nº #${registroId} corrigida e reenviada com sucesso!`
+            : `Demanda nº ${registroId} ${demandaEmEdicaoId ? "atualizada" : "cadastrada"} no Supabase com sucesso! Todos os administradores têm acesso.`;
           mostrarToast(msgSucesso, "success");
         }
         demandaEmEdicaoId = null;
+        demandaEmEdicaoOriginal = null;
         limparFormulario();
+        if (typeof authService !== "undefined" && typeof authService.atualizarInterfaceUsuario === "function") {
+          authService.atualizarInterfaceUsuario();
+        }
         mostrarAba("historico");
         await carregarHistoricoSolicitacoes();
 
@@ -3174,6 +3663,7 @@
       html += '<thead><tr style="border-bottom: 2px solid #e5e7eb; color: #374151;">';
       html += '<th style="padding: 8px 6px; text-align: center; width: 30px;">#</th>';
       html += '<th style="padding: 8px 6px; width: 75px;">Código</th>';
+      html += '<th style="padding: 8px 6px; width: 85px;">Tipo</th>';
       html += '<th style="padding: 8px 6px;">Descrição</th>';
       html += '<th style="padding: 8px 6px; text-align: center; width: 85px;">Prioridade</th>';
       html += '<th style="padding: 8px 6px; text-align: center; width: 75px;">Qtd</th>';
@@ -3185,12 +3675,14 @@
         const it = itens[i];
         const qtd = Number(it.quantidade || 1);
         const un = escapeHtml(it.unidade || it.unidade_medida || 'UN');
+        const tipoItem = escapeHtml(inferirCategoriaDoItem(it, dados.categoria || 'Consumo'));
         const vUnit = Number(it.valor_unitario !== undefined ? it.valor_unitario : (it.valor_unitario_estimado || 0));
         const vTot = Number(it.valor_total !== undefined ? it.valor_total : (qtd * vUnit));
 
         html += '<tr style="border-bottom: 1px solid #f3f4f6;">';
         html += '<td style="padding: 9px 6px; text-align: center; color: #6b7280;">' + (i + 1) + '</td>';
         html += '<td style="padding: 9px 6px; font-family: monospace;">' + escapeHtml(it.codigo || '-') + '</td>';
+        html += '<td style="padding: 9px 6px; font-weight: 600; color: #374151;">' + tipoItem + '</td>';
         html += '<td style="padding: 9px 6px; font-weight: 600; color: #111827;">' + escapeHtml(it.descricao || 'Item') + '</td>';
         html += '<td style="padding: 9px 6px; text-align: center;">' + escapeHtml(it.prioridade || 'Média') + '</td>';
         html += '<td style="padding: 9px 6px; text-align: center; font-weight: 600;">' + qtd + ' ' + un + '</td>';
@@ -3232,8 +3724,11 @@
         const subtotal = Number(it.valor_total_estimado !== undefined ? it.valor_total_estimado : (it.valor_total || (vUnit * qtd)));
         const un = it.unidade || it.unidade_medida || 'UN';
 
+        const tipoItem = inferirCategoriaDoItem(it, dados.categoria || 'Consumo');
+
         txt += `\nItem ${idx + 1}:\n`;
         txt += `  • Código:      ${it.codigo || '-'}\n`;
+        txt += `  • Tipo:        ${tipoItem}\n`;
         txt += `  • Descrição:   ${it.descricao || '-'}\n`;
         txt += `  • Prioridade:  ${it.prioridade || 'Média'}\n`;
         txt += `  • Quantidade:  ${qtd} ${un}\n`;
@@ -3338,7 +3833,7 @@
       const setor = (document.getElementById("setorSolicitante").value || "").trim();
       const siape = (document.getElementById("siape").value || "").trim();
       const email = (document.getElementById("email").value || "").trim();
-      const categoria = document.getElementById("categoria").value;
+      const categoria = calcularResumoCategoriasDemanda(itensDaDemanda);
       const justificativaGeral = (document.getElementById("justificativaGeral").value || "").trim();
 
       if (!nome || !setor || !siape || !email || !justificativaGeral) {
@@ -3462,11 +3957,19 @@
 
     function limparFormulario() {
       demandaEmEdicaoId = null;
+      demandaEmEdicaoOriginal = null;
+      indiceItemEditandoCesta = null;
       solicitacaoVisualizadaAtual = null;
       document.getElementById("formSolicitacao").reset();
       itensDaDemanda = [];
       itemSelecionadoAtual = null;
       document.getElementById("painelItemPuxado").classList.remove("show");
+      fecharFormularioItemPersonalizado();
+      const btnCat = document.getElementById("btnInserirItemCatalogo");
+      if (btnCat) btnCat.innerHTML = `<i data-lucide="plus" style="width: 18px; height: 18px;"></i> Inserir Item na Demanda`;
+      const btnCanc = document.getElementById("btnCancelarEdicaoItemCatalogo");
+      if (btnCanc) btnCanc.style.display = "none";
+      atualizarBannerEdicaoDemanda();
       renderizarTabelaCesta();
       const statusEl = document.getElementById("textoAutoSave");
       if (statusEl) statusEl.innerText = "Salvo automaticamente";
@@ -3480,7 +3983,19 @@
 
     function normalizarDemandaSupabase(d) {
       if (!d) return d;
-      if (d.data_solicitacao) return d;
+      const catDem = d.categoria || "Consumo";
+      const itensNorm = (Array.isArray(d.itens) ? d.itens : []).map(it => ({
+        ...it,
+        categoria_item: inferirCategoriaDoItem(it, catDem)
+      }));
+      const catConsolidada = calcularResumoCategoriasDemanda(itensNorm, catDem);
+      if (d.data_solicitacao) {
+        return {
+          ...d,
+          categoria: catConsolidada,
+          itens: itensNorm
+        };
+      }
       return {
         id: d.id,
         data_solicitacao: d.created_at ? (new Date(d.created_at).toLocaleDateString("pt-BR") + " " + new Date(d.created_at).toLocaleTimeString("pt-BR", {hour: '2-digit', minute: '2-digit'})) : "-",
@@ -3488,12 +4003,12 @@
         setor_solicitante: d.setor_solicitante,
         siape: d.siape,
         email: d.email,
-        categoria: d.categoria,
+        categoria: catConsolidada,
         justificativa: d.justificativa,
         status: d.status || "Cadastrada",
-        total_itens: d.total_itens || (d.itens ? d.itens.length : 0),
+        total_itens: d.total_itens || itensNorm.length,
         estimativa_total: Number(d.estimativa_total || 0),
-        itens: d.itens || [],
+        itens: itensNorm,
         observacoes_admin: d.observacoes_admin || ""
       };
     }
@@ -3522,12 +4037,117 @@
     function getStatusBadgeClass(status) {
       const st = (status || "").toLowerCase();
       if (st.includes("exclu")) return "status-badge-excluida";
+      if (st.includes("devolvid")) return "status-badge-devolvida";
       if (st.includes("analise") || st.includes("análise")) return "status-badge-analise";
       if (st.includes("aprovad")) return "status-badge-aprovada";
       if (st.includes("encaminhad") || st.includes("licitacao") || st.includes("licitação")) return "status-badge-encaminhada";
       if (st.includes("finalizad") || st.includes("atendid")) return "status-badge-finalizada";
       if (st.includes("rejeitad")) return "status-badge-rejeitada";
       return "status-badge-cadastrada";
+    }
+
+    function demandaPertenceAoUsuario(demanda, usuario) {
+      if (!demanda || !usuario) return false;
+      const emailU = (usuario.email || "").toLowerCase().trim();
+      const siapeU = String(usuario.siape || "").trim();
+      const emailD = (demanda.email || "").toLowerCase().trim();
+      const siapeD = String(demanda.siape || "").trim();
+      return Boolean((emailU && emailD && emailU === emailD) || (siapeU && siapeD && siapeU === siapeD));
+    }
+
+    function atualizarAlertasDemandasDevolvidas(solsAtivas, usuarioLogado) {
+      const badgeTab = document.getElementById("badgeDevolvidasTab");
+      const bannerNova = document.getElementById("bannerDemandasDevolvidasNova");
+      const bannerHist = document.getElementById("bannerDemandasDevolvidasHistorico");
+
+      const minhasDevolvidas = (Array.isArray(solsAtivas) ? solsAtivas : []).filter(d =>
+        isDemandaDevolvida(d) && demandaPertenceAoUsuario(d, usuarioLogado)
+      );
+
+      if (badgeTab) {
+        if (minhasDevolvidas.length > 0) {
+          badgeTab.textContent = String(minhasDevolvidas.length);
+          badgeTab.style.display = "inline-flex";
+        } else {
+          badgeTab.style.display = "none";
+        }
+      }
+
+      const renderConteudo = () => {
+        if (minhasDevolvidas.length === 0) return "";
+        const listaHtml = minhasDevolvidas.map(d => `
+          <div style="background: #ffffff; border: 1px solid #fed7aa; border-radius: 6px; padding: 0.65rem 0.85rem; margin-top: 0.5rem; display: flex; justify-content: space-between; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <div style="flex: 1; min-width: 240px;">
+              <div style="font-weight: 700; color: #9a3412; font-size: 0.85rem;">
+                Demanda #${escapeHtml(String(d.id))} (${escapeHtml(d.setor_solicitante || "-")})
+              </div>
+              <div style="font-size: 0.82rem; color: #334155; margin-top: 2px; white-space: pre-wrap;">
+                <strong>Mensagem:</strong> ${escapeHtml(d.observacoes_admin || "Verifique os itens e reenvie a demanda.")}
+              </div>
+            </div>
+            <button type="button" class="btn btn-primary" style="background: #ea580c; border-color: #ea580c; padding: 0.42rem 0.85rem; font-size: 0.8rem;" onclick="editarSolicitacao(${d.id})">
+              <i data-lucide="edit-3" style="width: 14px; height: 14px;"></i> Editar Demanda #${escapeHtml(String(d.id))}
+            </button>
+          </div>
+        `).join("");
+
+        return `
+          <div style="display: flex; align-items: flex-start; gap: 0.65rem;">
+            <span style="font-size: 1.25rem; line-height: 1;">↩️</span>
+            <div style="flex: 1;">
+              <strong style="font-size: 0.92rem; color: #9a3412;">
+                Você possui ${minhasDevolvidas.length} ${minhasDevolvidas.length === 1 ? "demanda devolvida" : "demandas devolvidas"} para edição pela Administração!
+              </strong>
+              <p style="font-size: 0.8rem; color: #7c2d12; margin-top: 2px;">
+                Leia a orientação abaixo, clique em <strong>Editar Demanda</strong>, faça os ajustes e salve/reenvie novamente.
+              </p>
+              ${listaHtml}
+            </div>
+          </div>
+        `;
+      };
+
+      const htmlBanner = renderConteudo();
+      [bannerNova, bannerHist].forEach(el => {
+        if (!el) return;
+        if (minhasDevolvidas.length > 0) {
+          el.innerHTML = htmlBanner;
+          el.style.display = "block";
+        } else {
+          el.innerHTML = "";
+          el.style.display = "none";
+        }
+      });
+
+      if (minhasDevolvidas.length > 0 && window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+    }
+
+    async function verificarDemandasDevolvidasUsuario() {
+      const usuarioLogado = typeof authService !== "undefined" ? authService.obterSessao() : null;
+      if (!usuarioLogado) return;
+
+      let sols = [];
+      const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+      if (svcDemandas) {
+        try {
+          const dadosSup = await svcDemandas.listarDemandas();
+          if (dadosSup && Array.isArray(dadosSup)) {
+            sols = dadosSup.map(normalizarDemandaSupabase);
+            localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(sols));
+          }
+        } catch (e) {}
+      }
+      if (sols.length === 0) {
+        try {
+          sols = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
+        } catch (e) {
+          sols = [];
+        }
+      }
+      const solsAtivas = sols.filter(s => !isDemandaExcluida(s));
+      atualizarAlertasDemandasDevolvidas(solsAtivas, usuarioLogado);
     }
 
     // CARREGAR HISTÓRICO (Supabase em tempo real + Fallbacks)
@@ -3587,12 +4207,10 @@
 
       // Se não for administrador, filtra apenas as próprias demandas cadastradas
       if (!isAdminOuSec && usuarioLogado && usuarioLogado.email) {
-        const siapeLogado = (usuarioLogado.siape || "").trim();
-        solsAtivas = solsAtivas.filter(s =>
-          (s.email && s.email.toLowerCase().trim() === emailLogado) ||
-          (siapeLogado && s.siape && s.siape.trim() === siapeLogado)
-        );
+        solsAtivas = solsAtivas.filter(s => demandaPertenceAoUsuario(s, usuarioLogado));
       }
+
+      atualizarAlertasDemandasDevolvidas(solsAtivas, usuarioLogado);
 
       if (!solsAtivas || solsAtivas.length === 0) {
         tbody.innerHTML = `
@@ -3609,33 +4227,46 @@
 
       tbody.innerHTML = solsAtivas.map(s => {
         const badgeClass = getStatusBadgeClass(s.status);
+        const devolvida = isDemandaDevolvida(s);
+        const catBadges = renderizarBadgesCategoriasDemanda(s);
         return `
-        <tr>
+        <tr style="${devolvida ? 'background: #fffaf5;' : ''}">
           <td style="font-weight: 700; color: var(--primary);">#${s.id}</td>
           <td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(s.data_solicitacao || "")}</td>
           <td>
             <strong>${escapeHtml(s.nome_solicitante)}</strong>
             <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(s.email)} &bull; SIAPE: ${escapeHtml(s.siape)}</div>
+            ${devolvida && s.observacoes_admin ? `
+              <div style="margin-top: 4px; font-size: 0.74rem; color: #9a3412; background: #ffedd5; border: 1px solid #fdba74; border-radius: 4px; padding: 3px 6px; max-width: 340px; white-space: pre-wrap;">
+                <strong>↩️ Devolvida:</strong> ${escapeHtml(s.observacoes_admin)}
+              </div>
+            ` : ''}
           </td>
-          <td><span class="badge badge-subelem">${escapeHtml(s.setor_solicitante)}</span></td>
+          <td>
+            <span class="badge badge-subelem">${escapeHtml(s.setor_solicitante)}</span>
+            <div style="display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px;">${catBadges}</div>
+          </td>
           <td style="text-align: center; font-weight: 600;">${s.total_itens}</td>
           <td style="text-align: right; font-weight: 700; color: var(--primary);">${formatarMoeda(s.estimativa_total || 0)}</td>
           <td style="text-align: center;">
             <span class="badge ${badgeClass}">${escapeHtml(s.status)}</span>
           </td>
           <td style="text-align: center; white-space: nowrap;">
-            <div style="display: inline-flex; gap: 0.25rem; align-items: center; justify-content: center;">
+            <div style="display: inline-flex; gap: 0.25rem; align-items: center; justify-content: center; flex-wrap: wrap;">
               <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem;" onclick="abrirDetalhesSolicitacao(${s.id})" title="Visualizar materiais da demanda">
                 <i data-lucide="eye" style="width: 12px; height: 12px;"></i> Ver
               </button>
-              <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #1e3a8a; border-color: #cbd5e1;" onclick="editarSolicitacao(${s.id})" title="Carregar no formulário para editar">
-                <i data-lucide="edit-3" style="width: 12px; height: 12px;"></i> Editar
+              <button class="btn ${devolvida ? 'btn-primary' : 'btn-outline'}" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; ${devolvida ? 'background: #ea580c; border-color: #ea580c; color: white;' : 'color: #1e3a8a; border-color: #cbd5e1;'}" onclick="editarSolicitacao(${s.id})" title="${devolvida ? 'Corrigir demanda devolvida e reenviar' : 'Carregar no formulário para editar'}">
+                <i data-lucide="edit-3" style="width: 12px; height: 12px;"></i> ${devolvida ? 'Corrigir' : 'Editar'}
               </button>
               ${isAdminOuSec ? `
                 <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #4338ca; border-color: #c7d2fe;" onclick="pesquisaMercadoService.abrirModalPesquisa(${s.id})" title="Pesquisa de Mercado no Painel de Preços (IN 65/2021 - Administrador)">
                   <i data-lucide="bar-chart-3" style="width: 12px; height: 12px;"></i> Pesquisar
                 </button>
-                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #d97706; border-color: #fde68a;" onclick="abrirModalStatusDemanda(${s.id}, '${escapeHtml(s.status)}', '${escapeHtml(s.observacoes_admin || '')}')" title="Alterar status administrativo">
+                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #c2410c; border-color: #fdba74; background: #fff7ed;" onclick="abrirModalDevolverDemanda(${s.id})" title="Devolver demanda ao solicitante com mensagem para edição">
+                  <i data-lucide="undo-2" style="width: 12px; height: 12px;"></i> Devolver
+                </button>
+                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #d97706; border-color: #fde68a;" onclick="abrirModalStatusDemanda(${s.id})" title="Alterar status administrativo">
                   <i data-lucide="tag" style="width: 12px; height: 12px;"></i> Status
                 </button>
                 <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #dc2626; border-color: #fecaca;" onclick="excluirSolicitacaoDemanda(${s.id})" title="Mover demanda para a Lixeira (Administrador)">
@@ -3652,17 +4283,50 @@
       lucide.createIcons();
     }
 
-    // FUNÇÕES DE STATUS DA DEMANDA (ADMINISTRADOR / SECRETARIA)
-    function abrirModalStatusDemanda(id, statusAtual, observacoes) {
+    // FUNÇÕES DE STATUS E DEVOLUÇÃO DA DEMANDA (ADMINISTRADOR / SECRETARIA)
+    function _buscarDemandaCachePorId(id) {
+      try {
+        const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
+        const encontrada = historicoLocal.find(s => String(s.id) === String(id));
+        if (encontrada) return encontrada;
+      } catch (e) {}
+      if (solicitacaoVisualizadaAtual && String(solicitacaoVisualizadaAtual.id) === String(id)) {
+        return solicitacaoVisualizadaAtual;
+      }
+      return null;
+    }
+
+    function aoAlterarSelectStatusModal() {
+      const sel = document.getElementById("novoStatusDemandaSelect");
+      const lbl = document.getElementById("labelObsStatusDemanda");
+      const obs = document.getElementById("obsStatusDemanda");
+      if (!sel || !lbl) return;
+      if (sel.value === "Devolvida para Edição") {
+        lbl.innerHTML = `Mensagem / Orientação para o Solicitante <span class="required">*</span>`;
+        if (obs) obs.placeholder = "Descreva o que o solicitante precisa corrigir ou ajustar antes de reenviar...";
+      } else {
+        lbl.textContent = "Observação / Despacho Administrativo (Opcional)";
+        if (obs) obs.placeholder = "Ex.: Número do processo SEI, dotação orçamentária ou orientação ao setor solicitante...";
+      }
+    }
+
+    function abrirModalStatusDemanda(id, statusAtualArg = null, observacoesArg = null) {
       const modal = document.getElementById("modalStatusDemanda");
       if (!modal) return;
+      const sol = _buscarDemandaCachePorId(id);
+      const statusAtual = statusAtualArg !== null ? statusAtualArg : (sol?.status || "Cadastrada");
+      const observacoes = observacoesArg !== null ? observacoesArg : (sol?.observacoes_admin || "");
+
       document.getElementById("statusDemandaId").value = id;
       document.getElementById("statusDemandaTitulo").textContent = `Demanda nº #${id}`;
-      document.getElementById("statusDemandaInfo").textContent = `Defina o andamento oficial do processo de compras para os materiais requisitados.`;
+      document.getElementById("statusDemandaInfo").textContent = sol
+        ? `${sol.nome_solicitante || ""} (${sol.setor_solicitante || ""})`
+        : `Defina o andamento oficial do processo de compras para os materiais requisitados.`;
       const sel = document.getElementById("novoStatusDemandaSelect");
       if (sel) sel.value = statusAtual || "Cadastrada";
       const obs = document.getElementById("obsStatusDemanda");
       if (obs) obs.value = observacoes || "";
+      aoAlterarSelectStatusModal();
       modal.classList.add("open");
       modal.classList.add("show");
       modal.style.display = "flex";
@@ -3684,12 +4348,22 @@
 
       if (!id) return;
 
+      if (novoStatus === "Devolvida para Edição" && obs.length < 3) {
+        mostrarToast("Informe uma mensagem de orientação explicando o que o demandante deve editar.", "error");
+        document.getElementById("obsStatusDemanda")?.focus();
+        return;
+      }
+
       mostrarToast("Atualizando status da demanda...", "info");
 
       // Atualizar no Supabase
       const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
       if (svcDemandas) {
-        await svcDemandas.atualizarStatus(id, novoStatus, obs);
+        const ok = await svcDemandas.atualizarStatus(id, novoStatus, obs);
+        if (!ok) {
+          mostrarToast("Não foi possível atualizar o status no servidor (Supabase). Verifique sua conexão.", "error");
+          return;
+        }
       }
 
       // Atualizar no LocalStorage
@@ -3703,7 +4377,135 @@
 
       fecharModalStatusDemanda();
       mostrarToast(`✓ Status da demanda #${id} alterado para "${novoStatus}"!`, "success");
-      carregarHistoricoSolicitacoes();
+      await carregarHistoricoSolicitacoes();
+      if (document.getElementById("abaGestao")?.style.display !== "none") {
+        await carregarPainelGestao();
+      }
+    }
+
+    function abrirModalDevolverDemanda(id) {
+      if (!isUsuarioSessaoAdmin()) {
+        mostrarToast("Apenas administradores podem devolver demandas para edição.", "error");
+        return;
+      }
+      const modal = document.getElementById("modalDevolverDemanda");
+      if (!modal) return;
+      const sol = _buscarDemandaCachePorId(id);
+
+      document.getElementById("devolverDemandaId").value = id;
+      document.getElementById("devolverDemandaTitulo").textContent = `Demanda nº #${id}`;
+      document.getElementById("devolverDemandaInfo").textContent = sol
+        ? `Solicitante: ${sol.nome_solicitante || "-"} • ${sol.setor_solicitante || "-"} (${sol.email || "-"})`
+        : "Informe os ajustes necessários para o solicitante.";
+
+      const msgEl = document.getElementById("msgDevolucaoDemanda");
+      if (msgEl) {
+        msgEl.value = (sol && isDemandaDevolvida(sol) && sol.observacoes_admin) ? sol.observacoes_admin : "";
+      }
+      const chkEmail = document.getElementById("chkNotificarEmailDevolucao");
+      if (chkEmail) chkEmail.checked = false;
+
+      modal.classList.add("open", "show");
+      modal.style.display = "flex";
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+      setTimeout(() => msgEl?.focus(), 60);
+    }
+
+    function fecharModalDevolverDemanda() {
+      const modal = document.getElementById("modalDevolverDemanda");
+      if (modal) {
+        modal.classList.remove("open", "show");
+        modal.style.display = "";
+      }
+    }
+
+    async function confirmarDevolucaoDemanda() {
+      if (!isUsuarioSessaoAdmin()) return;
+      const id = document.getElementById("devolverDemandaId")?.value;
+      const msgEl = document.getElementById("msgDevolucaoDemanda");
+      const mensagem = (msgEl?.value || "").trim();
+      const notificarEmail = Boolean(document.getElementById("chkNotificarEmailDevolucao")?.checked);
+      const btnConfirmar = document.getElementById("btnConfirmarDevolucao");
+
+      if (!id) return;
+      if (mensagem.length < 3) {
+        mostrarToast("Digite a mensagem de orientação explicando o que deve ser editado pelo demandante.", "error");
+        msgEl?.focus();
+        return;
+      }
+
+      if (btnConfirmar) {
+        btnConfirmar.disabled = true;
+        btnConfirmar.textContent = "Devolvendo...";
+      }
+
+      try {
+        const svcDemandas = window.demandasSupabase || (typeof demandasSupabase !== "undefined" ? demandasSupabase : null);
+        if (svcDemandas) {
+          const ok = typeof svcDemandas.devolverDemandaParaEdicao === "function"
+            ? await svcDemandas.devolverDemandaParaEdicao(id, mensagem)
+            : await svcDemandas.atualizarStatus(id, "Devolvida para Edição", mensagem);
+          if (!ok) {
+            mostrarToast("Não foi possível devolver a demanda no servidor (Supabase). Tente novamente.", "error");
+            return;
+          }
+        }
+
+        const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
+        const idx = historicoLocal.findIndex(s => String(s.id) === String(id));
+        const sol = idx !== -1 ? historicoLocal[idx] : _buscarDemandaCachePorId(id);
+        if (idx !== -1) {
+          historicoLocal[idx].status = "Devolvida para Edição";
+          historicoLocal[idx].observacoes_admin = mensagem;
+          localStorage.setItem(KEY_SOLICITACOES, JSON.stringify(historicoLocal));
+        }
+
+        if (solicitacaoVisualizadaAtual && String(solicitacaoVisualizadaAtual.id) === String(id)) {
+          fecharModal();
+        }
+
+        fecharModalDevolverDemanda();
+        mostrarToast(`↩️ Demanda nº #${id} devolvida para edição do solicitante!`, "success");
+
+        if (notificarEmail && sol && sol.email) {
+          const assunto = `Demanda #${id} devolvida para edição — Sistema DFD IAD/UFJF`;
+          const corpo = `Olá, ${sol.nome_solicitante || "Solicitante"},\n\n` +
+            `Sua Demanda nº #${id} (${sol.setor_solicitante || "IAD/UFJF"}) foi devolvida para edição no Sistema DFD.\n\n` +
+            `MENSAGEM / ORIENTAÇÃO:\n${mensagem}\n\n` +
+            `Acesse o sistema para visualizar o aviso, editar os itens ou justificativa e reenviar a solicitação.`;
+          abrirEmailInstitucionalSeguro(sol.email, assunto, corpo, {
+            id: sol.id,
+            nome: sol.nome_solicitante,
+            setor: sol.setor_solicitante,
+            siape: sol.siape,
+            email: sol.email,
+            categoria: sol.categoria,
+            totalGeral: sol.estimativa_total || 0,
+            itens: sol.itens || []
+          });
+        }
+
+        await carregarHistoricoSolicitacoes();
+        if (document.getElementById("abaGestao")?.style.display !== "none") {
+          await carregarPainelGestao();
+        }
+      } finally {
+        if (btnConfirmar) {
+          btnConfirmar.disabled = false;
+          btnConfirmar.innerHTML = `<i data-lucide="undo-2" style="width: 16px; height: 16px;"></i> Confirmar Devolução`;
+          if (window.lucide && typeof window.lucide.createIcons === "function") {
+            window.lucide.createIcons();
+          }
+        }
+      }
+    }
+
+    function devolverSolicitacaoDoModal() {
+      if (solicitacaoVisualizadaAtual) {
+        abrirModalDevolverDemanda(solicitacaoVisualizadaAtual.id);
+      }
     }
 
     // DETALHES NO MODAL
@@ -3733,10 +4535,22 @@
         }
 
         const container = document.getElementById("conteudoModalDetalhes");
+        const categoriaConsolidada = calcularResumoCategoriasDemanda(sol.itens || [], sol.categoria || "Consumo");
+        const devolvida = isDemandaDevolvida(sol);
+        const subtotaisModal = obterSubtotaisPorCategoria(sol.itens || [], sol.categoria || "");
+        const categoriasPresentesModal = ["Consumo", "Permanente", "Serviços"].filter(c => subtotaisModal[c].qtdItens > 0);
+        const subtotaisHtmlModal = categoriasPresentesModal.length > 1
+          ? `<div style="display: flex; justify-content: flex-end; gap: 0.45rem; flex-wrap: wrap; margin-bottom: 0.35rem;">` +
+            categoriasPresentesModal.map(c =>
+              `<span class="badge ${getBadgeClassCategoria(c)}">${escapeHtml(c)} (${subtotaisModal[c].qtdItens}): ${formatarMoeda(subtotaisModal[c].valor)}</span>`
+            ).join("") +
+            `</div>`
+          : "";
+
         container.innerHTML = `
           <div style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--border); padding-bottom: 1rem;">
             <div>
-              <h3 style="color: var(--primary);">Demanda nº ${sol.id} &mdash; ${escapeHtml(sol.categoria)}</h3>
+              <h3 style="color: var(--primary);">Demanda nº ${sol.id} &mdash; ${escapeHtml(categoriaConsolidada)}</h3>
               <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Data de Cadastro: ${escapeHtml(sol.data_solicitacao)}</p>
             </div>
             <span class="badge ${getStatusBadgeClass(sol.status)}" style="font-size: 0.85rem;">${escapeHtml(sol.status)}</span>
@@ -3756,8 +4570,8 @@
               <div class="value">${escapeHtml(sol.siape)} &bull; ${escapeHtml(sol.email)}</div>
             </div>
             <div class="preview-field">
-              <div class="label">Categoria</div>
-              <div class="value">${escapeHtml(sol.categoria)}</div>
+              <div class="label">Tipos de Itens</div>
+              <div class="value" style="display: flex; gap: 4px; flex-wrap: wrap;">${renderizarBadgesCategoriasDemanda(sol)}</div>
             </div>
             ${sol.justificativa ? `
             <div class="preview-field" style="grid-column: 1 / -1;">
@@ -3765,9 +4579,11 @@
               <div class="value" style="font-weight: 500; color: #334155;">${escapeHtml(sol.justificativa)}</div>
             </div>` : ''}
             ${sol.observacoes_admin ? `
-            <div class="preview-field" style="grid-column: 1 / -1; background: #eff6ff; border-left: 3px solid #2563eb; padding: 0.6rem 0.8rem; border-radius: 4px;">
-              <div class="label" style="color: #1e40af; font-weight: 700;">Despacho / Observações Administrativas</div>
-              <div class="value" style="font-weight: 500; color: #1e293b;">${escapeHtml(sol.observacoes_admin)}</div>
+            <div class="preview-field" style="grid-column: 1 / -1; background: ${devolvida ? '#fff7ed' : '#eff6ff'}; border-left: 3px solid ${devolvida ? '#ea580c' : '#2563eb'}; padding: 0.6rem 0.8rem; border-radius: 4px;">
+              <div class="label" style="color: ${devolvida ? '#c2410c' : '#1e40af'}; font-weight: 700;">
+                ${devolvida ? '↩️ Mensagem de Devolução para Edição' : 'Despacho / Observações Administrativas'}
+              </div>
+              <div class="value" style="font-weight: 500; color: #1e293b; white-space: pre-wrap;">${escapeHtml(sol.observacoes_admin)}</div>
             </div>` : ''}
           </div>
 
@@ -3778,6 +4594,7 @@
                 <tr>
                   <th>#</th>
                   <th>Código</th>
+                  <th style="text-align: center;">Tipo</th>
                   <th>Material e Detalhes</th>
                   <th style="text-align: center;">Prioridade</th>
                   <th>Unid.</th>
@@ -3787,13 +4604,17 @@
                 </tr>
               </thead>
               <tbody>
-                ${sol.itens.map((it, i) => `
+                ${(sol.itens || []).map((it, i) => {
+                  const catIt = inferirCategoriaDoItem(it, sol.categoria || "");
+                  const especTxt = it.especificacoes || it.observacoes || "";
+                  return `
                   <tr>
                     <td>${i + 1}</td>
                     <td><span class="badge badge-primary">${escapeHtml(it.codigo)}</span></td>
+                    <td style="text-align: center;"><span class="badge ${getBadgeClassCategoria(catIt)}">${escapeHtml(catIt)}</span></td>
                     <td>
                       <strong>${escapeHtml(it.descricao)}</strong>
-                      ${it.observacoes ? `<div style="font-size: 0.75rem; color: #475569;">Espec: ${escapeHtml(it.observacoes)}</div>` : ''}
+                      ${especTxt ? `<div style="font-size: 0.75rem; color: #475569;">Espec: ${escapeHtml(especTxt)}</div>` : ''}
                       ${it.links ? `<div style="font-size: 0.75rem; color: #2563eb; word-break: break-all;">Link: <a href="${it.links.startsWith('http') ? escapeHtml(it.links) : 'https://' + escapeHtml(it.links)}" target="_blank" style="color: #2563eb; text-decoration: underline;">${escapeHtml(it.links)}</a></div>` : ''}
                     </td>
                     <td style="text-align: center;"><span class="badge ${getBadgeClassPrioridade(it.prioridade)}">${escapeHtml(it.prioridade || 'Média')}</span></td>
@@ -3802,13 +4623,16 @@
                     <td style="text-align: right;">${formatarMoeda(it.valor_unitario_estimado || it.valor_unitario)}</td>
                     <td style="text-align: right; font-weight: 700; color: var(--primary);">${formatarMoeda(it.valor_total_estimado || it.valor_total)}</td>
                   </tr>
-                `).join("")}
+                `;}).join("")}
               </tbody>
             </table>
           </div>
 
-          <div style="margin-top: 1rem; text-align: right; font-size: 1.1rem; font-weight: 700; color: var(--primary);">
-            Estimativa de Custo Total: ${formatarMoeda(sol.estimativa_total || 0)}
+          <div style="margin-top: 1rem; text-align: right;">
+            ${subtotaisHtmlModal}
+            <div style="font-size: 1.1rem; font-weight: 700; color: var(--primary);">
+              Estimativa de Custo Total: ${formatarMoeda(sol.estimativa_total || 0)}
+            </div>
           </div>
         `;
 
@@ -3816,11 +4640,13 @@
         const naLixeira = isDemandaExcluida(sol);
         const btnEditarModal = document.getElementById("btnModalEditar");
         const btnEnviarModal = document.getElementById("btnModalEnviar");
+        const btnDevolverModal = document.getElementById("btnModalDevolver");
         const btnExcluirModal = document.getElementById("btnModalExcluir");
         const btnRestaurarModal = document.getElementById("btnModalRestaurar");
         const btnPesquisaModal = document.getElementById("btnModalPesquisaMercado");
         if (btnEditarModal) btnEditarModal.style.display = naLixeira ? "none" : "inline-flex";
         if (btnEnviarModal) btnEnviarModal.style.display = naLixeira ? "none" : "inline-flex";
+        if (btnDevolverModal) btnDevolverModal.style.display = (!naLixeira && isAdmin) ? "inline-flex" : "none";
         if (btnExcluirModal) btnExcluirModal.style.display = (!naLixeira && isAdmin) ? "inline-flex" : "none";
         if (btnRestaurarModal) btnRestaurarModal.style.display = (naLixeira && isAdmin) ? "inline-flex" : "none";
         if (btnPesquisaModal) btnPesquisaModal.style.display = (!naLixeira && isAdmin) ? "inline-flex" : "none";
@@ -3856,6 +4682,15 @@
 
       const itens = Array.isArray(sol.itens) ? sol.itens : [];
       const totalGeral = Number(sol.estimativa_total || 0);
+      const categoriaConsolidada = calcularResumoCategoriasDemanda(itens, sol.categoria || "Consumo");
+      const devolvida = isDemandaDevolvida(sol);
+      const subtotaisPdf = obterSubtotaisPorCategoria(itens, sol.categoria || "");
+      const catsPdf = ["Consumo", "Permanente", "Serviços"].filter(c => subtotaisPdf[c].qtdItens > 0);
+      const subtotaisPdfHtml = catsPdf.length > 1
+        ? `<div style="font-size: 10px; color: #334155; margin-top: 3px;">` +
+          catsPdf.map(c => `${escapeHtml(c)} (${subtotaisPdf[c].qtdItens}): <strong>${formatarMoeda(subtotaisPdf[c].valor)}</strong>`).join(" &bull; ") +
+          `</div>`
+        : "";
 
       const printWindow = window.open("", "_blank");
       if (!printWindow) {
@@ -3866,10 +4701,12 @@
       const itensHtml = itens.map((it, idx) => {
         const vUnit = Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0));
         const vTot = Number(it.valor_total_estimado !== undefined ? it.valor_total_estimado : (it.valor_total || (vUnit * Number(it.quantidade || 1))));
+        const catIt = inferirCategoriaDoItem(it, sol.categoria || "");
         return `
           <tr>
             <td style="text-align: center; font-weight: 700; color: #475569;">${idx + 1}</td>
             <td style="text-align: center; font-family: monospace; font-size: 10px; font-weight: 700; color: #1e3a8a;">${escapeHtml(it.codigo || '-')}</td>
+            <td style="text-align: center; font-weight: 700; font-size: 9.5px; color: #334155;">${escapeHtml(catIt)}</td>
             <td>
               <div style="font-weight: 700; color: #0f172a; font-size: 11px;">${escapeHtml(it.descricao || '')}</div>
               ${it.especificacoes || it.observacoes ? `<div style="font-size: 9.5px; color: #475569; margin-top: 3px; background: #f8fafc; padding: 3px 6px; border-left: 2px solid #cbd5e1;"><strong>Especificações Técnicas:</strong> ${escapeHtml(it.especificacoes || it.observacoes)}</div>` : ''}
@@ -4176,7 +5013,7 @@
       </div>
       <div class="info-cell">
         <div class="info-label">Categoria</div>
-        <div class="info-val">${escapeHtml(sol.categoria || 'Consumo')}</div>
+        <div class="info-val">${escapeHtml(categoriaConsolidada)}</div>
       </div>
       <div class="info-cell">
         <div class="info-label">Status do Processo</div>
@@ -4212,8 +5049,8 @@
     </div>
 
     ${sol.observacoes_admin ? `
-    <div class="section-title" style="margin-top: 10px;">Despacho / Observações Administrativas da Secretaria</div>
-    <div class="just-box" style="background: #eff6ff; border-left: 3px solid #2563eb;">
+    <div class="section-title" style="margin-top: 10px;">${devolvida ? 'Mensagem de Devolução para Edição' : 'Despacho / Observações Administrativas da Secretaria'}</div>
+    <div class="just-box" style="background: ${devolvida ? '#fff7ed' : '#eff6ff'}; border-left: 3px solid ${devolvida ? '#ea580c' : '#2563eb'}; white-space: pre-wrap;">
       ${escapeHtml(sol.observacoes_admin)}
     </div>` : ''}
 
@@ -4223,8 +5060,9 @@
         <tr>
           <th style="width: 30px; text-align: center;">Item</th>
           <th style="width: 75px; text-align: center;">Código</th>
+          <th style="width: 68px; text-align: center;">Tipo</th>
           <th>Descrição Detalhada e Especificações Técnicas</th>
-          <th style="width: 140px;">Subelemento</th>
+          <th style="width: 135px;">Subelemento</th>
           <th style="width: 60px; text-align: center;">Prioridade</th>
           <th style="width: 45px; text-align: center;">Unid.</th>
           <th style="width: 45px; text-align: center;">Qtd.</th>
@@ -4240,6 +5078,7 @@
     <div class="total-container">
       <div class="total-box">
         <div class="total-label">Total de Itens: <strong>${itens.length}</strong> &bull; Estimativa Total da Demanda</div>
+        ${subtotaisPdfHtml}
         <div class="total-val">${formatarMoeda(totalGeral)}</div>
       </div>
     </div>
@@ -4372,6 +5211,7 @@
       // Status aggregation
       let aprovadasCount = 0;
       let analiseCount = 0;
+      let devolvidasCount = 0;
       let cadastradasCount = 0;
 
       // Setores aggregation
@@ -4381,7 +5221,8 @@
 
       demandasAtivas.forEach(d => {
         const st = (d.status || "Cadastrada").toLowerCase();
-        if (st.includes("aprovad")) aprovadasCount++;
+        if (st.includes("devolvid")) devolvidasCount++;
+        else if (st.includes("aprovad")) aprovadasCount++;
         else if (st.includes("analise") || st.includes("análise")) analiseCount++;
         else cadastradasCount++;
 
@@ -4437,7 +5278,7 @@
             <div class="kpi-content">
               <div class="kpi-label">Total de Demandas</div>
               <div class="kpi-value" style="color: #047857;">${totalDemandas}</div>
-              <div class="kpi-sub">${cadastradasCount} cadastradas &bull; ${aprovadasCount} aprovadas</div>
+              <div class="kpi-sub">${cadastradasCount} cadastradas &bull; ${aprovadasCount} aprovadas${devolvidasCount > 0 ? ` &bull; <span style="color:#c2410c;font-weight:700;">${devolvidasCount} devolvida${devolvidasCount === 1 ? '' : 's'}</span>` : ''}</div>
             </div>
             <div class="kpi-icon-box" style="background: #ecfdf5; color: #047857;">
               <i data-lucide="clipboard-check" style="width: 22px; height: 22px;"></i>
@@ -4602,13 +5443,14 @@
       }
 
       let csv = "\uFEFF"; // BOM para Excel abrir acentos em UTF-8 corretamente
-      csv += "ID_DEMANDA;DATA;SOLICITANTE;SIAPE;EMAIL;SETOR;CATEGORIA;STATUS;ESTIMATIVA_TOTAL;ITEM_NUM;CODIGO;DESCRICAO;SUBELEMENTO;PRIORIDADE;UNIDADE;QUANTIDADE;VALOR_UNITARIO;VALOR_TOTAL;ESPECIFICACOES;LINKS\n";
+      csv += "ID_DEMANDA;DATA;SOLICITANTE;SIAPE;EMAIL;SETOR;CATEGORIA;STATUS;ESTIMATIVA_TOTAL;ITEM_NUM;CODIGO;TIPO_ITEM;DESCRICAO;SUBELEMENTO;PRIORIDADE;UNIDADE;QUANTIDADE;VALOR_UNITARIO;VALOR_TOTAL;ESPECIFICACOES;LINKS\n";
 
       demandas.forEach(d => {
         const itens = Array.isArray(d.itens) && d.itens.length > 0 ? d.itens : [{}];
         itens.forEach((it, idx) => {
           const vUnit = Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0));
           const vTot = Number(it.valor_total_estimado !== undefined ? it.valor_total_estimado : (it.valor_total || (vUnit * Number(it.quantidade || 1))));
+          const catItemCsv = inferirCategoriaDoItem(it, d.categoria || "Consumo");
 
           const linha = [
             `"${d.id}"`,
@@ -4622,6 +5464,7 @@
             `"${Number(d.estimativa_total || 0).toFixed(2)}"`,
             `"${idx + 1}"`,
             `"${(it.codigo || '').replace(/"/g, '""')}"`,
+            `"${catItemCsv}"`,
             `"${(it.descricao || '').replace(/"/g, '""')}"`,
             `"${(it.subelemento || '')}"`,
             `"${(it.prioridade || 'Média')}"`,
@@ -4680,14 +5523,19 @@
   
     // EDITAR UMA DEMANDA JÁ CADASTRADA
     function editarSolicitacao(id) {
-      const historicoLocal = JSON.parse(localStorage.getItem(KEY_SOLICITACOES) || "[]");
-      const sol = historicoLocal.find(s => String(s.id) === String(id));
+      const sol = _buscarDemandaCachePorId(id);
       if (!sol) {
         mostrarToast("Solicitação não encontrada para edição.", "error");
         return;
       }
 
       demandaEmEdicaoId = sol.id;
+      demandaEmEdicaoOriginal = {
+        id: sol.id,
+        status: sol.status || "Cadastrada",
+        observacoes_admin: sol.observacoes_admin || ""
+      };
+      indiceItemEditandoCesta = null;
 
       // Preenche os campos do cabeçalho
       document.getElementById("nomeSolicitante").value = sol.nome_solicitante || "";
@@ -4695,22 +5543,34 @@
       document.getElementById("setorSolicitante").value = setorCompat;
       document.getElementById("siape").value = sol.siape || "";
       document.getElementById("email").value = sol.email || "";
-      if (sol.categoria) document.getElementById("categoria").value = sol.categoria;
       document.getElementById("justificativaGeral").value = sol.justificativa || "";
 
-      // Carrega os itens na cesta
-      itensDaDemanda = (sol.itens || []).map(it => ({
-        ...it,
-        valor_unitario: it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0),
-        valor_total: (it.quantidade || 1) * (it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0))
-      }));
+      // Carrega os itens na cesta preservando/inferindo categoria individual
+      itensDaDemanda = (sol.itens || []).map(it => {
+        const vUnit = Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0));
+        const qtd = Math.max(1, Number(it.quantidade || 1));
+        return {
+          ...it,
+          categoria_item: inferirCategoriaDoItem(it, sol.categoria || ""),
+          especificacoes: it.especificacoes || it.observacoes || "",
+          valor_unitario: vUnit,
+          valor_total: qtd * vUnit
+        };
+      });
 
+      atualizarBannerEdicaoDemanda();
       renderizarTabelaCesta();
       dispararAutoSave();
 
       // Muda para a aba de edição
       mostrarAba("nova");
-      mostrarToast(`Editando Demanda nº ${sol.id}. Faça as alterações e clique em 'Salvar' ou 'Enviar'.`, "info");
+      const eraDevolvida = isDemandaDevolvida(sol);
+      mostrarToast(
+        eraDevolvida
+          ? `Editando Demanda devolvida nº #${sol.id}. Leia a mensagem do administrador, ajuste e salve para reenviar.`
+          : `Editando Demanda nº ${sol.id}. Faça as alterações e clique em 'Salvar' ou 'Enviar'.`,
+        "info"
+      );
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
 
@@ -4751,7 +5611,7 @@
           setor: sol.setor_solicitante,
           siape: sol.siape,
           email: sol.email,
-          categoria: sol.categoria,
+          categoria: calcularResumoCategoriasDemanda(itens, sol.categoria || "Consumo"),
           justificativa: sol.justificativa,
           totalGeral: totalGeral,
           itens: itens

@@ -86,6 +86,7 @@ def init_db(force_rebuild=False):
             subelemento TEXT,
             desc_subelemento TEXT,
             unidade TEXT,
+            categoria_item TEXT DEFAULT '',
             quantidade REAL,
             valor_unitario_estimado REAL DEFAULT 0,
             valor_total_estimado REAL DEFAULT 0,
@@ -94,6 +95,11 @@ def init_db(force_rebuild=False):
             FOREIGN KEY (solicitacao_id) REFERENCES solicitacoes(id) ON DELETE CASCADE
         )
     ''')
+    
+    c.execute("PRAGMA table_info(itens_solicitados)")
+    colunas_itens = {row[1] for row in c.fetchall()}
+    if "categoria_item" not in colunas_itens:
+        c.execute("ALTER TABLE itens_solicitados ADD COLUMN categoria_item TEXT DEFAULT ''")
     
     conn.commit()
     
@@ -267,12 +273,13 @@ def salvar_solicitacao(dados):
                 subelemento,
                 desc_subelemento,
                 unidade,
+                categoria_item,
                 quantidade,
                 valor_unitario_estimado,
                 valor_total_estimado,
                 justificativa,
                 observacoes
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ''', (
             solicitacao_id,
             it.get("id_item", ""),
@@ -283,6 +290,7 @@ def salvar_solicitacao(dados):
             it.get("subelemento", ""),
             it.get("desc_subelemento", ""),
             it.get("unidade", ""),
+            it.get("categoria_item", ""),
             qtd,
             v_unit,
             v_tot,
