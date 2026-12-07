@@ -659,6 +659,70 @@
       box-shadow: var(--shadow-lg);
     }
 
+    #modalDetalhes .modal-card {
+      max-width: 1340px;
+      width: 96vw;
+      max-height: 92vh;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+
+    #modalDetalhes .card-header,
+    #modalDetalhes .modal-card > div:last-child {
+      flex-shrink: 0;
+    }
+
+    #conteudoModalDetalhes {
+      flex: 1 1 auto;
+      overflow-y: auto;
+      padding: 1.25rem 1.5rem;
+    }
+
+    .modal-detalhes-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 0.82rem;
+    }
+
+    .modal-detalhes-table th,
+    .modal-detalhes-table td {
+      padding: 0.6rem 0.65rem;
+      vertical-align: top;
+    }
+
+    .modal-detalhes-table tbody tr:nth-child(even) {
+      background: #f8fafc;
+    }
+
+    .modal-detalhes-table tbody tr:hover {
+      background: #eff6ff;
+    }
+
+    .link-ref-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 2px 9px;
+      border-radius: 999px;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      color: #1d4ed8;
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-decoration: none;
+      max-width: 260px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      transition: background-color 0.15s ease;
+    }
+
+    .link-ref-chip:hover {
+      background: #dbeafe;
+      text-decoration: none;
+    }
+
     /* TOAST ALERT */
     .toast {
       position: fixed;
@@ -1298,11 +1362,17 @@
         width: 100% !important;
         margin: 0 !important;
       }
+      #modalDetalhes .modal-card {
+        max-height: none !important;
+        overflow: visible !important;
+        display: block !important;
+      }
       .modal-card .card-header, .modal-card > div:last-child {
         display: none !important;
       }
       #conteudoModalDetalhes {
         padding: 0 !important;
+        overflow: visible !important;
       }
     }
 
@@ -5263,6 +5333,55 @@
       }
     }
 
+    function formatarLinksReferenciaHtml(linksStr) {
+      const raw = String(linksStr || "").trim();
+      if (!raw) return "";
+
+      const partes = raw
+        .split(/(?:\s+|;|,(?=\s*(?:https?:\/\/|www\.)))/i)
+        .map(p => p.trim().replace(/^[,;]+|[,;]+$/g, ""))
+        .filter(Boolean);
+
+      const urlsValidas = [];
+      const textosExtras = [];
+
+      partes.forEach(p => {
+        if (/^(https?:\/\/|www\.)/i.test(p)) {
+          const href = /^https?:\/\//i.test(p) ? p : `https://${p}`;
+          try {
+            const u = new URL(href);
+            const host = u.hostname.replace(/^www\./i, "");
+            urlsValidas.push({ href, host });
+          } catch (e) {
+            textosExtras.push(p);
+          }
+        } else {
+          textosExtras.push(p);
+        }
+      });
+
+      if (urlsValidas.length === 0) {
+        return `
+          <div style="font-size: 0.74rem; color: #475569; margin-top: 4px; max-width: 420px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;" title="${escapeHtml(raw)}">
+            <strong>Ref.:</strong> ${escapeHtml(raw)}
+          </div>
+        `;
+      }
+
+      const chipsHtml = urlsValidas.map((u, idx) => {
+        const rotulo = urlsValidas.length === 1
+          ? `🔗 Abrir referência (${u.host})`
+          : `🔗 Link ${idx + 1} (${u.host})`;
+        return `<a href="${escapeHtml(u.href)}" target="_blank" rel="noopener noreferrer" class="link-ref-chip" title="${escapeHtml(u.href)}">${escapeHtml(rotulo)}</a>`;
+      }).join("");
+
+      const extraHtml = textosExtras.length > 0
+        ? `<span style="font-size: 0.72rem; color: #475569;" title="${escapeHtml(textosExtras.join(" "))}">${escapeHtml(textosExtras.join(" "))}</span>`
+        : "";
+
+      return `<div style="display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 5px;">${chipsHtml}${extraHtml}</div>`;
+    }
+
     // DETALHES NO MODAL
     async function abrirDetalhesSolicitacao(id) {
       try {
@@ -5304,16 +5423,26 @@
             `</div>`
           : "";
 
+        const totalItensModal = (sol.itens || []).length;
         container.innerHTML = `
-          <div style="margin-bottom: 1.25rem; display: flex; justify-content: space-between; align-items: flex-start; border-bottom: 1px solid var(--border); padding-bottom: 1rem;">
+          <div style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; border-bottom: 1px solid var(--border); padding-bottom: 0.85rem;">
             <div>
-              <h3 style="color: var(--primary);">Demanda nº ${sol.id} &mdash; ${escapeHtml(categoriaConsolidada)}</h3>
-              <p style="font-size: 0.85rem; color: var(--text-muted); margin-top: 4px;">Data de Cadastro: ${escapeHtml(sol.data_solicitacao)}</p>
+              <h3 style="color: var(--primary); font-size: 1.15rem;">Demanda nº #${sol.id} &mdash; ${escapeHtml(categoriaConsolidada)}</h3>
+              <p style="font-size: 0.82rem; color: var(--text-muted); margin-top: 3px;">
+                Data de Cadastro: <strong>${escapeHtml(sol.data_solicitacao || "-")}</strong> &bull;
+                <strong>${totalItensModal}</strong> ${totalItensModal === 1 ? "item" : "itens"}
+              </p>
             </div>
-            <span class="badge ${getStatusBadgeClass(sol.status)}" style="font-size: 0.85rem;">${escapeHtml(sol.status)}</span>
+            <div style="display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+              <div style="text-align: right;">
+                <div style="font-size: 0.7rem; text-transform: uppercase; color: var(--text-muted); font-weight: 700;">Estimativa Total</div>
+                <div style="font-size: 1.15rem; font-weight: 800; color: var(--primary);">${formatarMoeda(sol.estimativa_total || 0)}</div>
+              </div>
+              <span class="badge ${getStatusBadgeClass(sol.status)}" style="font-size: 0.85rem; padding: 0.35rem 0.7rem;">${escapeHtml(sol.status)}</span>
+            </div>
           </div>
 
-          <div class="preview-grid" style="margin-bottom: 1.25rem;">
+          <div class="preview-grid" style="grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); margin-bottom: 1rem;">
             <div class="preview-field">
               <div class="label">Solicitante</div>
               <div class="value">${escapeHtml(sol.nome_solicitante)}</div>
@@ -5352,50 +5481,57 @@
             </div>` : ''}
           </div>
 
-          <h4 style="font-size: 0.95rem; margin-bottom: 0.6rem; color: #334155;">Itens Integrados Demandados ao Setor de Licitação:</h4>
-          <div class="items-table-wrapper">
-            <table class="items-table">
+          <h4 style="font-size: 0.95rem; margin-bottom: 0.55rem; color: #334155;">Itens Integrados Demandados ao Setor de Licitação:</h4>
+          <div class="items-table-wrapper" style="margin-top: 0;">
+            <table class="items-table modal-detalhes-table">
               <thead>
                 <tr>
-                  <th>#</th>
-                  <th>Código</th>
-                  <th style="text-align: center;">Tipo</th>
-                  <th>Material e Detalhes</th>
-                  <th style="text-align: center;">Prioridade</th>
-                  <th>Unid.</th>
-                  <th style="text-align: right;">Qtd.</th>
-                  <th style="text-align: right;">Preço Médio</th>
-                  <th style="text-align: right;">Total</th>
+                  <th style="width: 36px; text-align: center;">#</th>
+                  <th style="width: 98px;">Código</th>
+                  <th style="width: 96px; text-align: center;">Tipo</th>
+                  <th style="min-width: 240px;">Material e Detalhes</th>
+                  <th style="width: 88px; text-align: center;">Prioridade</th>
+                  <th style="width: 56px; text-align: center;">Unid.</th>
+                  <th style="width: 56px; text-align: right;">Qtd.</th>
+                  <th style="width: 105px; text-align: right;">Preço Médio</th>
+                  <th style="width: 112px; text-align: right;">Total</th>
                 </tr>
               </thead>
               <tbody>
                 ${(sol.itens || []).map((it, i) => {
                   const catIt = inferirCategoriaDoItem(it, sol.categoria || "");
                   const especTxt = it.especificacoes || it.observacoes || "";
+                  const codRaw = String(it.codigo || "-");
+                  const semCatmat = Boolean(it.fora_catalogo || it.id_item === "CUSTOM" || codRaw.toUpperCase().includes("CATMAT"));
+                  const codigoHtml = semCatmat
+                    ? `<span class="badge badge-warning" style="white-space: nowrap; font-size: 0.7rem;" title="${escapeHtml(codRaw)}">Sem CATMAT</span>`
+                    : `<span class="badge badge-primary" style="font-family: monospace; white-space: nowrap;">${escapeHtml(codRaw)}</span>`;
                   return `
                   <tr>
-                    <td>${i + 1}</td>
-                    <td><span class="badge badge-primary">${escapeHtml(it.codigo)}</span></td>
-                    <td style="text-align: center;"><span class="badge ${getBadgeClassCategoria(catIt)}">${escapeHtml(catIt)}</span></td>
+                    <td style="text-align: center; font-weight: 700; color: #64748b;">${i + 1}</td>
+                    <td>${codigoHtml}</td>
+                    <td style="text-align: center;"><span class="badge ${getBadgeClassCategoria(catIt)}" style="white-space: nowrap;">${escapeHtml(catIt)}</span></td>
                     <td>
-                      <strong>${escapeHtml(it.descricao)}</strong>
-                      ${especTxt ? `<div style="font-size: 0.75rem; color: #475569;">Espec: ${escapeHtml(especTxt)}</div>` : ''}
-                      ${it.links ? `<div style="font-size: 0.75rem; color: #2563eb; word-break: break-all;">Link: <a href="${it.links.startsWith('http') ? escapeHtml(it.links) : 'https://' + escapeHtml(it.links)}" target="_blank" style="color: #2563eb; text-decoration: underline;">${escapeHtml(it.links)}</a></div>` : ''}
+                      <strong style="color: #0f172a;">${escapeHtml(it.descricao)}</strong>
+                      ${especTxt ? `<div style="font-size: 0.76rem; color: #475569; margin-top: 3px; background: #f8fafc; padding: 3px 6px; border-left: 2px solid #cbd5e1; border-radius: 2px;"><strong>Espec.:</strong> ${escapeHtml(especTxt)}</div>` : ''}
+                      ${formatarLinksReferenciaHtml(it.links)}
                     </td>
-                    <td style="text-align: center;"><span class="badge ${getBadgeClassPrioridade(it.prioridade)}">${escapeHtml(it.prioridade || 'Média')}</span></td>
-                    <td>${escapeHtml(it.unidade)}</td>
-                    <td style="text-align: right; font-weight: 600;">${it.quantidade}</td>
-                    <td style="text-align: right;">${formatarMoeda(it.valor_unitario_estimado || it.valor_unitario)}</td>
-                    <td style="text-align: right; font-weight: 700; color: var(--primary);">${formatarMoeda(it.valor_total_estimado || it.valor_total)}</td>
+                    <td style="text-align: center;"><span class="badge ${getBadgeClassPrioridade(it.prioridade)}" style="white-space: nowrap;">${escapeHtml(it.prioridade || 'Média')}</span></td>
+                    <td style="text-align: center; font-weight: 600;">${escapeHtml(it.unidade)}</td>
+                    <td style="text-align: right; font-weight: 700;">${it.quantidade}</td>
+                    <td style="text-align: right; white-space: nowrap;">${formatarMoeda(it.valor_unitario_estimado || it.valor_unitario)}</td>
+                    <td style="text-align: right; font-weight: 700; color: var(--primary); white-space: nowrap;">${formatarMoeda(it.valor_total_estimado || it.valor_total)}</td>
                   </tr>
                 `;}).join("")}
               </tbody>
             </table>
           </div>
 
-          <div style="margin-top: 1rem; text-align: right;">
-            ${subtotaisHtmlModal}
-            <div style="font-size: 1.1rem; font-weight: 700; color: var(--primary);">
+          <div style="margin-top: 1rem; padding: 0.85rem 1rem; background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+            <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center;">
+              ${subtotaisHtmlModal ? subtotaisHtmlModal.replace('justify-content: flex-end;', 'justify-content: flex-start; margin-bottom: 0;') : `<span style="font-size: 0.82rem; color: var(--text-muted);">Total de ${totalItensModal} ${totalItensModal === 1 ? "item" : "itens"}</span>`}
+            </div>
+            <div style="font-size: 1.15rem; font-weight: 800; color: var(--primary);">
               Estimativa de Custo Total: ${formatarMoeda(sol.estimativa_total || 0)}
             </div>
           </div>
