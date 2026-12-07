@@ -12,10 +12,10 @@
   <script src="https://unpkg.com/lucide@latest"></script>
   <!-- Supabase SDK e Autenticação (100% integrado à Secretaria Virtual e PIT-RIT) -->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-  <script src="supabase-config.js?v=20261204_01"></script>
-  <script src="auth.js?v=20261204_01"></script>
-  <script src="demandas-supabase.js?v=20261204_01"></script>
-  <script src="pesquisa-mercado.js?v=20261204_01"></script>
+  <script src="supabase-config.js?v=20261207_01"></script>
+  <script src="auth.js?v=20261207_01"></script>
+  <script src="demandas-supabase.js?v=20261207_01"></script>
+  <script src="pesquisa-mercado.js?v=20261207_01"></script>
   <!-- Base de Itens Ativos (Carregamento nativo 100% compativel com file:// e GitHub Pages) -->
   <script src="itens_catalogo.js"></script>
 
@@ -1155,6 +1155,7 @@
 
     /* STATUS DE DEMANDAS */
     .status-badge-cadastrada { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
+    .status-badge-enviada { background: #dcfce7; color: #166534; border: 1px solid #86efac; font-weight: 600; }
     .status-badge-analise { background: #fef3c7; color: #92400e; border: 1px solid #fde68a; }
     .status-badge-aprovada { background: #dcfce7; color: #15803d; border: 1px solid #bbf7d0; }
     .status-badge-encaminhada { background: #f3e8ff; color: #7e22ce; border: 1px solid #e9d5ff; }
@@ -1162,6 +1163,95 @@
     .status-badge-devolvida { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; font-weight: 700; }
     .status-badge-rejeitada { background: #fee2e2; color: #b91c1c; border: 1px solid #fecaca; }
     .status-badge-excluida { background: #f1f5f9; color: #64748b; border: 1px solid #cbd5e1; }
+
+    /* SELOS DE SITUAÇÃO DE ENVIO PELO SETOR DEMANDANTE */
+    .envio-badge-enviada { background: #dcfce7; color: #15803d; border: 1px solid #86efac; font-weight: 700; }
+    .envio-badge-cadastrada { background: #fef3c7; color: #92400e; border: 1px dashed #f59e0b; font-weight: 600; }
+    .envio-badge-devolvida { background: #ffedd5; color: #c2410c; border: 1px solid #fdba74; font-weight: 600; }
+
+    /* ORGANIZAÇÃO DE COLUNAS (DRAG & DROP + ORDENAÇÃO + MENU) */
+    .th-col-historico {
+      cursor: grab;
+      user-select: none;
+      transition: background-color 0.15s ease;
+    }
+    .th-col-historico:hover {
+      background: #eff6ff !important;
+    }
+    .th-col-historico.th-sorted {
+      color: #1e3a8a;
+      background: #f0f7ff;
+    }
+    .th-col-historico.th-dragging {
+      opacity: 0.45;
+      cursor: grabbing;
+    }
+    .th-col-historico.th-drag-over {
+      border-left: 3px solid #2563eb !important;
+      background: #dbeafe !important;
+    }
+    .th-inner {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+    }
+    .th-grip {
+      color: #94a3b8;
+      font-size: 0.78rem;
+      line-height: 1;
+      cursor: grab;
+      letter-spacing: -1px;
+    }
+    .th-sort-icon {
+      font-size: 0.7rem;
+      color: #64748b;
+    }
+    .colunas-popover-wrap {
+      position: relative;
+      display: inline-block;
+    }
+    .colunas-popover {
+      position: absolute;
+      right: 0;
+      top: calc(100% + 6px);
+      background: #ffffff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      box-shadow: var(--shadow-lg);
+      min-width: 290px;
+      z-index: 300;
+      padding: 0.75rem;
+      text-align: left;
+    }
+    .col-config-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 0.5rem;
+      padding: 0.35rem 0.4rem;
+      border-radius: 5px;
+      font-size: 0.82rem;
+    }
+    .col-config-row:hover {
+      background: #f8fafc;
+    }
+    .col-config-move-btn {
+      background: #f1f5f9;
+      border: 1px solid #cbd5e1;
+      color: #334155;
+      border-radius: 4px;
+      padding: 0.12rem 0.4rem;
+      font-size: 0.72rem;
+      cursor: pointer;
+      line-height: 1.2;
+    }
+    .col-config-move-btn:hover:not(:disabled) {
+      background: #e2e8f0;
+    }
+    .col-config-move-btn:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+    }
 
     /* ESTILOS DE IMPRESSÃO LIMPA (Ctrl + P) */
     @media print {
@@ -1877,9 +1967,24 @@
       </div>
       <div id="bannerDemandasDevolvidasHistorico" class="alert-banner-devolucao" style="display: none;"></div>
       <div class="card">
-        <div class="card-header">
+        <div class="card-header" style="flex-wrap: wrap; gap: 0.75rem;">
           <h2><i data-lucide="archive" style="width: 20px; height: 20px;"></i> Solicitações de Compras Registradas no Sistema</h2>
-          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap;">
+          <div style="display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center;">
+            <div id="controlesEnvioAdminHistorico" style="display: none; align-items: center; gap: 0.5rem; flex-wrap: wrap;">
+              <span id="resumoEnvioAdminHistorico" style="font-size: 0.78rem; display: inline-flex; gap: 0.35rem; align-items: center; flex-wrap: wrap;"></span>
+              <select id="filtroEnvioHistorico" class="form-control" style="width: auto; padding: 0.38rem 0.65rem; font-size: 0.8rem;" onchange="alterarFiltroEnvioHistorico(this.value)" title="Filtrar demandas por situação de envio do setor demandante">
+                <option value="todos">Todas as demandas</option>
+                <option value="enviada">✓ Enviadas / Finalizadas pelo Setor</option>
+                <option value="apenas_cadastrada">⏳ Apenas Cadastradas</option>
+                <option value="devolvida">↩️ Devolvidas para Edição</option>
+              </select>
+            </div>
+            <div class="colunas-popover-wrap" id="wrapConfigColunasHistorico">
+              <button type="button" class="btn btn-outline" id="btnConfigColunasHistorico" onclick="alternarMenuColunasHistorico(event)" title="Arraste os títulos da tabela ou clique aqui para reordenar, ocultar ou restaurar colunas">
+                <i data-lucide="sliders-horizontal" style="width: 14px; height: 14px;"></i> Colunas
+              </button>
+              <div id="menuConfigColunasHistorico" class="colunas-popover" style="display: none;"></div>
+            </div>
             <button type="button" class="btn btn-outline" id="btnAbrirLixeira" onclick="abrirModalLixeira()" style="display: none; color: #64748b; border-color: #cbd5e1;" title="Visualizar demandas movidas para a Lixeira">
               <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Lixeira (<span id="badgeLixeiraCount">0</span>)
             </button>
@@ -1891,7 +1996,7 @@
         <div class="card-body" style="padding: 0;">
           <div class="items-table-wrapper" style="border: none;">
             <table class="items-table">
-              <thead>
+              <thead id="cabecalhoTabelaHistorico">
                 <tr>
                   <th style="width: 50px;">Nº</th>
                   <th style="width: 120px;">Data/Hora</th>
@@ -2323,6 +2428,23 @@
     // CHAVES DO LOCALSTORAGE
     const KEY_RASCUNHO = "rascunho_demanda_iad";
     const KEY_SOLICITACOES = "solicitacoes_iad";
+    const KEY_COLUNAS_HISTORICO = "historico_colunas_config_v1";
+
+    // CONFIGURAÇÃO DE COLUNAS DE DEMANDAS CADASTRADAS
+    const COLUNAS_HISTORICO_PADRAO = [
+      { key: "id", label: "Nº", sortable: true, align: "left", width: "55px" },
+      { key: "data_solicitacao", label: "Data/Hora", sortable: true, align: "left", width: "120px" },
+      { key: "nome_solicitante", label: "Solicitante", sortable: true, align: "left" },
+      { key: "setor_solicitante", label: "Departamento / Setor", sortable: true, align: "left" },
+      { key: "total_itens", label: "Total Itens", sortable: true, align: "center", width: "85px" },
+      { key: "estimativa_total", label: "Estimativa Total", sortable: true, align: "right", width: "125px" },
+      { key: "envio_demandante", label: "Envio pelo Setor", sortable: true, align: "center", width: "155px", adminOnly: true },
+      { key: "status", label: "Status", sortable: true, align: "center", width: "120px" },
+      { key: "acoes", label: "Ações", sortable: false, align: "center", minWidth: "260px" }
+    ];
+    let solsAtivasHistoricoCache = [];
+    let filtroEnvioHistoricoAtual = "todos";
+    let colunaArrastandoHistorico = null;
 
     // INICIALIZAÇÃO
     document.addEventListener("DOMContentLoaded", async () => {
@@ -2331,11 +2453,18 @@
         if (!e.target.closest(".autocomplete-wrapper")) {
           fecharSugestoes();
         }
+        if (!e.target.closest("#wrapConfigColunasHistorico")) {
+          fecharMenuColunasHistorico();
+        }
       });
 
       // Inicializar sistema de login e widget do usuário
       if (typeof authService !== "undefined") {
         authService.atualizarInterfaceUsuario();
+      }
+      const btnEnviarFormInit = document.getElementById("btnEnviarSuprimentos");
+      if (btnEnviarFormInit) {
+        btnEnviarFormInit.style.display = isUsuarioSessaoAdmin() ? "none" : "inline-flex";
       }
 
       // Carregar catálogo de itens ativos
@@ -3825,6 +3954,10 @@
     }
 
     async function enviarSolicitacaoAoSetorRequisitante() {
+      if (isUsuarioSessaoAdmin()) {
+        mostrarToast("A opção de envio é exclusiva do setor demandante.", "info");
+        return;
+      }
       if (enviandoSolicitacaoEmAndamento || salvandoDemandaEmAndamento) {
         return;
       }
@@ -3992,12 +4125,14 @@
       if (d.data_solicitacao) {
         return {
           ...d,
+          created_at_iso: d.created_at_iso || d.created_at || "",
           categoria: catConsolidada,
           itens: itensNorm
         };
       }
       return {
         id: d.id,
+        created_at_iso: d.created_at || "",
         data_solicitacao: d.created_at ? (new Date(d.created_at).toLocaleDateString("pt-BR") + " " + new Date(d.created_at).toLocaleTimeString("pt-BR", {hour: '2-digit', minute: '2-digit'})) : "-",
         nome_solicitante: d.nome_solicitante,
         setor_solicitante: d.setor_solicitante,
@@ -4038,12 +4173,355 @@
       const st = (status || "").toLowerCase();
       if (st.includes("exclu")) return "status-badge-excluida";
       if (st.includes("devolvid")) return "status-badge-devolvida";
+      if (st.includes("enviada")) return "status-badge-enviada";
       if (st.includes("analise") || st.includes("análise")) return "status-badge-analise";
       if (st.includes("aprovad")) return "status-badge-aprovada";
       if (st.includes("encaminhad") || st.includes("licitacao") || st.includes("licitação")) return "status-badge-encaminhada";
       if (st.includes("finalizad") || st.includes("atendid")) return "status-badge-finalizada";
       if (st.includes("rejeitad")) return "status-badge-rejeitada";
       return "status-badge-cadastrada";
+    }
+
+    function obterSituacaoEnvioDemandante(demanda) {
+      const stRaw = (demanda && demanda.status ? String(demanda.status) : "Cadastrada").trim();
+      const st = stRaw.toLowerCase();
+      if (st.includes("devolvid")) {
+        return {
+          codigo: "devolvida",
+          ordem: 2,
+          label: "↩️ Aguardando Reenvio",
+          sublabel: "Devolvida para edição",
+          badgeClass: "envio-badge-devolvida"
+        };
+      }
+      if (st.includes("rejeitad")) {
+        return {
+          codigo: "rejeitada",
+          ordem: 0,
+          label: "Rejeitada",
+          sublabel: "Indeferida",
+          badgeClass: "status-badge-rejeitada"
+        };
+      }
+      if (!st || st === "cadastrada" || st === "registrada") {
+        return {
+          codigo: "apenas_cadastrada",
+          ordem: 1,
+          label: "⏳ Apenas Cadastrada",
+          sublabel: "Ainda não enviada pelo setor",
+          badgeClass: "envio-badge-cadastrada"
+        };
+      }
+      if (st.includes("enviada")) {
+        return {
+          codigo: "enviada",
+          ordem: 3,
+          label: "✓ Enviada / Finalizada",
+          sublabel: "Enviada pelo setor demandante",
+          badgeClass: "envio-badge-enviada"
+        };
+      }
+      return {
+        codigo: "enviada",
+        ordem: 3,
+        label: "✓ Enviada / Finalizada",
+        sublabel: "Em trâmite administrativo",
+        badgeClass: "envio-badge-enviada"
+      };
+    }
+
+    function obterChaveColunasHistorico() {
+      try {
+        const u = (typeof authService !== "undefined" && typeof authService.obterSessao === "function") ? authService.obterSessao() : null;
+        if (u && u.email) {
+          return `${KEY_COLUNAS_HISTORICO}_${u.email.toLowerCase().trim()}`;
+        }
+      } catch (e) {}
+      return KEY_COLUNAS_HISTORICO;
+    }
+
+    function obterConfigColunasHistorico(isAdmin) {
+      const validas = COLUNAS_HISTORICO_PADRAO.filter(c => !c.adminOnly || isAdmin).map(c => c.key);
+      let cfg = { order: [...validas], hidden: [], sortKey: "id", sortDir: "desc" };
+      try {
+        const raw = localStorage.getItem(obterChaveColunasHistorico());
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && Array.isArray(parsed.order)) {
+            const filtrada = parsed.order.filter(k => validas.includes(k));
+            validas.forEach(k => {
+              if (!filtrada.includes(k)) {
+                if (k === "envio_demandante") {
+                  const idxStatus = filtrada.indexOf("status");
+                  if (idxStatus !== -1) filtrada.splice(idxStatus, 0, k);
+                  else filtrada.push(k);
+                } else {
+                  filtrada.push(k);
+                }
+              }
+            });
+            cfg.order = filtrada;
+          }
+          if (parsed && Array.isArray(parsed.hidden)) {
+            cfg.hidden = parsed.hidden.filter(k => validas.includes(k));
+          }
+          if (parsed && typeof parsed.sortKey === "string" && validas.includes(parsed.sortKey)) {
+            cfg.sortKey = parsed.sortKey;
+          }
+          if (parsed && (parsed.sortDir === "asc" || parsed.sortDir === "desc")) {
+            cfg.sortDir = parsed.sortDir;
+          }
+        }
+      } catch (e) {}
+      return cfg;
+    }
+
+    function salvarConfigColunasHistorico(cfg) {
+      try {
+        localStorage.setItem(obterChaveColunasHistorico(), JSON.stringify(cfg));
+      } catch (e) {}
+    }
+
+    function obterColunasDisponiveisHistorico(isAdmin) {
+      const cfg = obterConfigColunasHistorico(isAdmin);
+      const mapa = new Map(COLUNAS_HISTORICO_PADRAO.filter(c => !c.adminOnly || isAdmin).map(c => [c.key, c]));
+      return cfg.order.map(k => mapa.get(k)).filter(Boolean);
+    }
+
+    function obterColunasVisiveisHistorico(isAdmin) {
+      const cfg = obterConfigColunasHistorico(isAdmin);
+      const disponiveis = obterColunasDisponiveisHistorico(isAdmin);
+      const visiveis = disponiveis.filter(c => !cfg.hidden.includes(c.key));
+      return visiveis.length > 0 ? visiveis : disponiveis;
+    }
+
+    function parseDataHoraBrParaMs(str, isoFallback) {
+      if (isoFallback) {
+        const msIso = Date.parse(isoFallback);
+        if (!isNaN(msIso)) return msIso;
+      }
+      const s = String(str || "").trim();
+      const m = s.match(/^(\d{2})\/(\d{2})\/(\d{4})(?:\s+(\d{2}):(\d{2})(?::(\d{2}))?)?/);
+      if (m) {
+        const dt = new Date(
+          Number(m[3]),
+          Number(m[2]) - 1,
+          Number(m[1]),
+          Number(m[4] || 0),
+          Number(m[5] || 0),
+          Number(m[6] || 0)
+        );
+        return dt.getTime();
+      }
+      const ms = Date.parse(s);
+      return isNaN(ms) ? 0 : ms;
+    }
+
+    function ordenarDemandasHistorico(lista, sortKey, sortDir) {
+      const fator = sortDir === "asc" ? 1 : -1;
+      const copia = [...(Array.isArray(lista) ? lista : [])];
+      copia.sort((a, b) => {
+        let cmp = 0;
+        switch (sortKey) {
+          case "id":
+            cmp = (Number(a.id) || 0) - (Number(b.id) || 0);
+            break;
+          case "data_solicitacao":
+            cmp = parseDataHoraBrParaMs(a.data_solicitacao, a.created_at_iso) - parseDataHoraBrParaMs(b.data_solicitacao, b.created_at_iso);
+            break;
+          case "total_itens":
+            cmp = (Number(a.total_itens ?? a.itens?.length ?? 0)) - (Number(b.total_itens ?? b.itens?.length ?? 0));
+            break;
+          case "estimativa_total":
+            cmp = (Number(a.estimativa_total) || 0) - (Number(b.estimativa_total) || 0);
+            break;
+          case "envio_demandante":
+            cmp = obterSituacaoEnvioDemandante(a).ordem - obterSituacaoEnvioDemandante(b).ordem;
+            break;
+          case "nome_solicitante":
+            cmp = String(a.nome_solicitante || "").localeCompare(String(b.nome_solicitante || ""), "pt-BR", { sensitivity: "base" });
+            break;
+          case "setor_solicitante":
+            cmp = String(a.setor_solicitante || "").localeCompare(String(b.setor_solicitante || ""), "pt-BR", { sensitivity: "base" });
+            break;
+          case "status":
+            cmp = String(a.status || "").localeCompare(String(b.status || ""), "pt-BR", { sensitivity: "base" });
+            break;
+          default:
+            cmp = (Number(a.id) || 0) - (Number(b.id) || 0);
+        }
+        if (cmp === 0) {
+          return ((Number(a.id) || 0) - (Number(b.id) || 0)) * fator;
+        }
+        return cmp * fator;
+      });
+      return copia;
+    }
+
+    function alternarOrdenacaoHistorico(colKey) {
+      const isAdmin = isUsuarioSessaoAdmin();
+      const col = COLUNAS_HISTORICO_PADRAO.find(c => c.key === colKey);
+      if (!col || !col.sortable) return;
+      const cfg = obterConfigColunasHistorico(isAdmin);
+      if (cfg.sortKey === colKey) {
+        cfg.sortDir = cfg.sortDir === "asc" ? "desc" : "asc";
+      } else {
+        cfg.sortKey = colKey;
+        const padraoDesc = ["id", "data_solicitacao", "total_itens", "estimativa_total", "envio_demandante"].includes(colKey);
+        cfg.sortDir = padraoDesc ? "desc" : "asc";
+      }
+      salvarConfigColunasHistorico(cfg);
+      renderizarTabelaHistorico();
+    }
+
+    function aoIniciarArrasteColuna(e, colKey) {
+      colunaArrastandoHistorico = colKey;
+      if (e.dataTransfer) {
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", colKey);
+      }
+      e.currentTarget?.classList.add("th-dragging");
+    }
+
+    function aoArrastarSobreColuna(e, colKey) {
+      e.preventDefault();
+      if (!colunaArrastandoHistorico || colunaArrastandoHistorico === colKey) return;
+      if (e.dataTransfer) e.dataTransfer.dropEffect = "move";
+      e.currentTarget?.classList.add("th-drag-over");
+    }
+
+    function aoSairArrasteColuna(e) {
+      e.currentTarget?.classList.remove("th-drag-over");
+    }
+
+    function aoSoltarColuna(e, targetKey) {
+      e.preventDefault();
+      e.currentTarget?.classList.remove("th-drag-over");
+      const sourceKey = colunaArrastandoHistorico || (e.dataTransfer ? e.dataTransfer.getData("text/plain") : "");
+      colunaArrastandoHistorico = null;
+      if (!sourceKey || !targetKey || sourceKey === targetKey) return;
+
+      const isAdmin = isUsuarioSessaoAdmin();
+      const cfg = obterConfigColunasHistorico(isAdmin);
+      const fromIdx = cfg.order.indexOf(sourceKey);
+      const toIdx = cfg.order.indexOf(targetKey);
+      if (fromIdx === -1 || toIdx === -1) return;
+
+      const [movida] = cfg.order.splice(fromIdx, 1);
+      cfg.order.splice(toIdx, 0, movida);
+      salvarConfigColunasHistorico(cfg);
+      renderizarTabelaHistorico();
+      if (document.getElementById("menuConfigColunasHistorico")?.style.display === "block") {
+        renderizarMenuColunasHistorico();
+      }
+    }
+
+    function aoFinalizarArrasteColuna() {
+      colunaArrastandoHistorico = null;
+      document.querySelectorAll(".th-col-historico").forEach(th => {
+        th.classList.remove("th-dragging", "th-drag-over");
+      });
+    }
+
+    function alternarMenuColunasHistorico(e) {
+      if (e) e.stopPropagation();
+      const menu = document.getElementById("menuConfigColunasHistorico");
+      if (!menu) return;
+      if (menu.style.display === "block") {
+        fecharMenuColunasHistorico();
+      } else {
+        renderizarMenuColunasHistorico();
+        menu.style.display = "block";
+      }
+    }
+
+    function fecharMenuColunasHistorico() {
+      const menu = document.getElementById("menuConfigColunasHistorico");
+      if (menu) menu.style.display = "none";
+    }
+
+    function renderizarMenuColunasHistorico() {
+      const menu = document.getElementById("menuConfigColunasHistorico");
+      if (!menu) return;
+      const isAdmin = isUsuarioSessaoAdmin();
+      const cfg = obterConfigColunasHistorico(isAdmin);
+      const disponiveis = obterColunasDisponiveisHistorico(isAdmin);
+
+      menu.innerHTML = `
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 0.5rem; padding-bottom: 0.45rem; border-bottom: 1px solid #e2e8f0;">
+          <strong style="font-size: 0.82rem; color: #1e3a8a;">Organizar Colunas</strong>
+          <button type="button" onclick="resetarColunasHistorico()" style="background: none; border: none; color: #2563eb; font-size: 0.75rem; font-weight: 600; cursor: pointer; text-decoration: underline;">
+            Restaurar padrão
+          </button>
+        </div>
+        <div style="font-size: 0.72rem; color: #64748b; margin-bottom: 0.45rem;">
+          Use as setas ou arraste os títulos na tabela para reordenar:
+        </div>
+        <div>
+          ${disponiveis.map((col, idx) => {
+            const visivel = !cfg.hidden.includes(col.key);
+            return `
+              <div class="col-config-row">
+                <label style="display: flex; align-items: center; gap: 0.45rem; cursor: pointer; font-weight: 500; margin: 0; flex: 1;">
+                  <input type="checkbox" ${visivel ? "checked" : ""} onchange="alternarVisibilidadeColunaHistorico('${col.key}', this.checked)">
+                  <span>${escapeHtml(col.label)}</span>
+                </label>
+                <div style="display: inline-flex; gap: 3px;">
+                  <button type="button" class="col-config-move-btn" ${idx === 0 ? "disabled" : ""} onclick="moverColunaHistorico('${col.key}', -1)" title="Mover para esquerda / cima">↑</button>
+                  <button type="button" class="col-config-move-btn" ${idx === disponiveis.length - 1 ? "disabled" : ""} onclick="moverColunaHistorico('${col.key}', 1)" title="Mover para direita / baixo">↓</button>
+                </div>
+              </div>
+            `;
+          }).join("")}
+        </div>
+      `;
+    }
+
+    function moverColunaHistorico(colKey, direcao) {
+      const isAdmin = isUsuarioSessaoAdmin();
+      const cfg = obterConfigColunasHistorico(isAdmin);
+      const idx = cfg.order.indexOf(colKey);
+      const novoIdx = idx + direcao;
+      if (idx === -1 || novoIdx < 0 || novoIdx >= cfg.order.length) return;
+      const [item] = cfg.order.splice(idx, 1);
+      cfg.order.splice(novoIdx, 0, item);
+      salvarConfigColunasHistorico(cfg);
+      renderizarMenuColunasHistorico();
+      renderizarTabelaHistorico();
+    }
+
+    function alternarVisibilidadeColunaHistorico(colKey, visivel) {
+      const isAdmin = isUsuarioSessaoAdmin();
+      const cfg = obterConfigColunasHistorico(isAdmin);
+      const disponiveis = obterColunasDisponiveisHistorico(isAdmin);
+      if (visivel) {
+        cfg.hidden = cfg.hidden.filter(k => k !== colKey);
+      } else {
+        const restantes = disponiveis.filter(c => c.key !== colKey && !cfg.hidden.includes(c.key));
+        if (restantes.length === 0) {
+          mostrarToast("Pelo menos uma coluna deve permanecer visível.", "warning");
+          renderizarMenuColunasHistorico();
+          return;
+        }
+        if (!cfg.hidden.includes(colKey)) cfg.hidden.push(colKey);
+      }
+      salvarConfigColunasHistorico(cfg);
+      renderizarMenuColunasHistorico();
+      renderizarTabelaHistorico();
+    }
+
+    function resetarColunasHistorico() {
+      try {
+        localStorage.removeItem(obterChaveColunasHistorico());
+      } catch (e) {}
+      renderizarMenuColunasHistorico();
+      renderizarTabelaHistorico();
+      mostrarToast("Ordem e visibilidade das colunas restauradas ao padrão.", "info");
+    }
+
+    function alterarFiltroEnvioHistorico(valor) {
+      filtroEnvioHistoricoAtual = valor || "todos";
+      renderizarTabelaHistorico();
     }
 
     function demandaPertenceAoUsuario(demanda, usuario) {
@@ -4153,11 +4631,11 @@
     // CARREGAR HISTÓRICO (Supabase em tempo real + Fallbacks)
     async function carregarHistoricoSolicitacoes() {
       const tbody = document.getElementById("corpoTabelaHistorico");
-      tbody.innerHTML = `<tr><td colspan="8" class="empty-state"><p>Carregando solicitações...</p></td></tr>`;
+      const isAdminOuSec = isUsuarioSessaoAdmin();
+      const colunasVisiveis = obterColunasVisiveisHistorico(isAdminOuSec);
+      tbody.innerHTML = `<tr><td colspan="${colunasVisiveis.length}" class="empty-state"><p>Carregando solicitações...</p></td></tr>`;
 
       const usuarioLogado = typeof authService !== "undefined" ? authService.obterSessao() : null;
-      const emailLogado = ((usuarioLogado && usuarioLogado.email) || "").toLowerCase().trim();
-      const isAdminOuSec = isUsuarioSessaoAdmin();
 
       let sols = [];
 
@@ -4210,14 +4688,95 @@
         solsAtivas = solsAtivas.filter(s => demandaPertenceAoUsuario(s, usuarioLogado));
       }
 
+      solsAtivasHistoricoCache = solsAtivas;
       atualizarAlertasDemandasDevolvidas(solsAtivas, usuarioLogado);
+      renderizarTabelaHistorico();
+    }
 
-      if (!solsAtivas || solsAtivas.length === 0) {
+    function renderizarTabelaHistorico() {
+      const thead = document.getElementById("cabecalhoTabelaHistorico");
+      const tbody = document.getElementById("corpoTabelaHistorico");
+      if (!tbody) return;
+
+      const isAdminOuSec = isUsuarioSessaoAdmin();
+      const cfg = obterConfigColunasHistorico(isAdminOuSec);
+      const colunas = obterColunasVisiveisHistorico(isAdminOuSec);
+
+      // Controles e resumo de envio exclusivos para administradores
+      const controlesAdmin = document.getElementById("controlesEnvioAdminHistorico");
+      const resumoAdminEl = document.getElementById("resumoEnvioAdminHistorico");
+      if (controlesAdmin) {
+        controlesAdmin.style.display = isAdminOuSec ? "inline-flex" : "none";
+      }
+      if (isAdminOuSec && resumoAdminEl) {
+        let qtdEnviadas = 0;
+        let qtdApenasCad = 0;
+        solsAtivasHistoricoCache.forEach(d => {
+          const sit = obterSituacaoEnvioDemandante(d).codigo;
+          if (sit === "enviada") qtdEnviadas++;
+          else if (sit === "apenas_cadastrada") qtdApenasCad++;
+        });
+        resumoAdminEl.innerHTML = `
+          <span class="badge envio-badge-enviada" title="Demandas já enviadas/finalizadas pelo setor demandante">✓ ${qtdEnviadas} enviada${qtdEnviadas === 1 ? '' : 's'}</span>
+          <span class="badge envio-badge-cadastrada" title="Demandas apenas salvas no sistema e ainda não enviadas pelo setor">⏳ ${qtdApenasCad} apenas cadastrada${qtdApenasCad === 1 ? '' : 's'}</span>
+        `;
+      }
+
+      // Renderiza cabeçalho dinâmico (arrastável + ordenável)
+      if (thead) {
+        thead.innerHTML = `
+          <tr>
+            ${colunas.map(col => {
+              const sorted = cfg.sortKey === col.key;
+              const sortIcon = col.sortable
+                ? (sorted ? (cfg.sortDir === "asc" ? "▲" : "▼") : "⇅")
+                : "";
+              const styles = [
+                col.width ? `width: ${col.width}` : "",
+                col.minWidth ? `min-width: ${col.minWidth}` : "",
+                col.align ? `text-align: ${col.align}` : ""
+              ].filter(Boolean).join("; ");
+              return `
+                <th
+                  class="th-col-historico ${sorted ? "th-sorted" : ""}"
+                  style="${styles}"
+                  draggable="true"
+                  data-col-key="${col.key}"
+                  ondragstart="aoIniciarArrasteColuna(event, '${col.key}')"
+                  ondragover="aoArrastarSobreColuna(event, '${col.key}')"
+                  ondragleave="aoSairArrasteColuna(event)"
+                  ondrop="aoSoltarColuna(event, '${col.key}')"
+                  ondragend="aoFinalizarArrasteColuna(event)"
+                  ${col.sortable ? `onclick="alternarOrdenacaoHistorico('${col.key}')"` : ""}
+                  title="${col.sortable ? "Clique para ordenar • Arraste para mover a coluna" : "Arraste para mover a coluna"}"
+                >
+                  <span class="th-inner">
+                    <span class="th-grip" title="Arraste para reordenar">⋮⋮</span>
+                    <span>${escapeHtml(col.label)}</span>
+                    ${sortIcon ? `<span class="th-sort-icon">${sortIcon}</span>` : ""}
+                  </span>
+                </th>
+              `;
+            }).join("")}
+          </tr>
+        `;
+      }
+
+      // Aplica filtro de situação de envio (apenas admins)
+      let listaFiltrada = [...solsAtivasHistoricoCache];
+      if (isAdminOuSec && filtroEnvioHistoricoAtual && filtroEnvioHistoricoAtual !== "todos") {
+        listaFiltrada = listaFiltrada.filter(d => obterSituacaoEnvioDemandante(d).codigo === filtroEnvioHistoricoAtual);
+      }
+
+      if (!listaFiltrada || listaFiltrada.length === 0) {
+        const msgVazia = solsAtivasHistoricoCache.length === 0
+          ? "Nenhuma solicitação cadastrada ainda."
+          : "Nenhuma demanda encontrada para o filtro selecionado.";
         tbody.innerHTML = `
           <tr>
-            <td colspan="8" class="empty-state">
+            <td colspan="${colunas.length}" class="empty-state">
               <i data-lucide="clipboard-x" style="width: 48px; height: 48px; display: inline-block;"></i>
-              <p>Nenhuma solicitação cadastrada ainda.</p>
+              <p>${msgVazia}</p>
             </td>
           </tr>
         `;
@@ -4225,61 +4784,95 @@
         return;
       }
 
-      tbody.innerHTML = solsAtivas.map(s => {
+      const listaOrdenada = ordenarDemandasHistorico(listaFiltrada, cfg.sortKey, cfg.sortDir);
+
+      tbody.innerHTML = listaOrdenada.map(s => {
         const badgeClass = getStatusBadgeClass(s.status);
         const devolvida = isDemandaDevolvida(s);
         const catBadges = renderizarBadgesCategoriasDemanda(s);
-        return `
-        <tr style="${devolvida ? 'background: #fffaf5;' : ''}">
-          <td style="font-weight: 700; color: var(--primary);">#${s.id}</td>
-          <td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(s.data_solicitacao || "")}</td>
-          <td>
-            <strong>${escapeHtml(s.nome_solicitante)}</strong>
-            <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(s.email)} &bull; SIAPE: ${escapeHtml(s.siape)}</div>
-            ${devolvida && s.observacoes_admin ? `
-              <div style="margin-top: 4px; font-size: 0.74rem; color: #9a3412; background: #ffedd5; border: 1px solid #fdba74; border-radius: 4px; padding: 3px 6px; max-width: 340px; white-space: pre-wrap;">
-                <strong>↩️ Devolvida:</strong> ${escapeHtml(s.observacoes_admin)}
-              </div>
-            ` : ''}
-          </td>
-          <td>
-            <span class="badge badge-subelem">${escapeHtml(s.setor_solicitante)}</span>
-            <div style="display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px;">${catBadges}</div>
-          </td>
-          <td style="text-align: center; font-weight: 600;">${s.total_itens}</td>
-          <td style="text-align: right; font-weight: 700; color: var(--primary);">${formatarMoeda(s.estimativa_total || 0)}</td>
-          <td style="text-align: center;">
-            <span class="badge ${badgeClass}">${escapeHtml(s.status)}</span>
-          </td>
-          <td style="text-align: center; white-space: nowrap;">
-            <div style="display: inline-flex; gap: 0.25rem; align-items: center; justify-content: center; flex-wrap: wrap;">
-              <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem;" onclick="abrirDetalhesSolicitacao(${s.id})" title="Visualizar materiais da demanda">
-                <i data-lucide="eye" style="width: 12px; height: 12px;"></i> Ver
-              </button>
-              <button class="btn ${devolvida ? 'btn-primary' : 'btn-outline'}" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; ${devolvida ? 'background: #ea580c; border-color: #ea580c; color: white;' : 'color: #1e3a8a; border-color: #cbd5e1;'}" onclick="editarSolicitacao(${s.id})" title="${devolvida ? 'Corrigir demanda devolvida e reenviar' : 'Carregar no formulário para editar'}">
-                <i data-lucide="edit-3" style="width: 12px; height: 12px;"></i> ${devolvida ? 'Corrigir' : 'Editar'}
-              </button>
-              ${isAdminOuSec ? `
-                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #4338ca; border-color: #c7d2fe;" onclick="pesquisaMercadoService.abrirModalPesquisa(${s.id})" title="Pesquisa de Mercado no Painel de Preços (IN 65/2021 - Administrador)">
-                  <i data-lucide="bar-chart-3" style="width: 12px; height: 12px;"></i> Pesquisar
-                </button>
-                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #c2410c; border-color: #fdba74; background: #fff7ed;" onclick="abrirModalDevolverDemanda(${s.id})" title="Devolver demanda ao solicitante com mensagem para edição">
-                  <i data-lucide="undo-2" style="width: 12px; height: 12px;"></i> Devolver
-                </button>
-                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #d97706; border-color: #fde68a;" onclick="abrirModalStatusDemanda(${s.id})" title="Alterar status administrativo">
-                  <i data-lucide="tag" style="width: 12px; height: 12px;"></i> Status
-                </button>
-                <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #dc2626; border-color: #fecaca;" onclick="excluirSolicitacaoDemanda(${s.id})" title="Mover demanda para a Lixeira (Administrador)">
-                  <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i> Excluir
-                </button>
-              ` : ''}
-              <button class="btn btn-success" style="padding: 0.25rem 0.5rem; font-size: 0.72rem; background: #059669; border-color: #059669;" onclick="enviarSolicitacaoSalvaPorEmail(${s.id})" title="Enviar esta demanda ao setor por e-mail">
-                <i data-lucide="send" style="width: 12px; height: 12px;"></i> Enviar
-              </button>
-            </div>
-          </td>
-        </tr>
-      `}).join("");
+        const situacaoEnvio = obterSituacaoEnvioDemandante(s);
+
+        const celulas = colunas.map(col => {
+          switch (col.key) {
+            case "id":
+              return `<td style="font-weight: 700; color: var(--primary);">#${s.id}</td>`;
+            case "data_solicitacao":
+              return `<td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(s.data_solicitacao || "")}</td>`;
+            case "nome_solicitante":
+              return `
+                <td>
+                  <strong>${escapeHtml(s.nome_solicitante)}</strong>
+                  <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(s.email)} &bull; SIAPE: ${escapeHtml(s.siape)}</div>
+                  ${devolvida && s.observacoes_admin ? `
+                    <div style="margin-top: 4px; font-size: 0.74rem; color: #9a3412; background: #ffedd5; border: 1px solid #fdba74; border-radius: 4px; padding: 3px 6px; max-width: 340px; white-space: pre-wrap;">
+                      <strong>↩️ Devolvida:</strong> ${escapeHtml(s.observacoes_admin)}
+                    </div>
+                  ` : ''}
+                </td>
+              `;
+            case "setor_solicitante":
+              return `
+                <td>
+                  <span class="badge badge-subelem">${escapeHtml(s.setor_solicitante)}</span>
+                  <div style="display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px;">${catBadges}</div>
+                </td>
+              `;
+            case "total_itens":
+              return `<td style="text-align: center; font-weight: 600;">${s.total_itens}</td>`;
+            case "estimativa_total":
+              return `<td style="text-align: right; font-weight: 700; color: var(--primary);">${formatarMoeda(s.estimativa_total || 0)}</td>`;
+            case "envio_demandante":
+              return `
+                <td style="text-align: center;">
+                  <span class="badge ${situacaoEnvio.badgeClass}" title="${escapeHtml(situacaoEnvio.sublabel)}">${situacaoEnvio.label}</span>
+                  <div style="font-size: 0.68rem; color: var(--text-muted); margin-top: 2px;">${escapeHtml(situacaoEnvio.sublabel)}</div>
+                </td>
+              `;
+            case "status":
+              return `
+                <td style="text-align: center;">
+                  <span class="badge ${badgeClass}">${escapeHtml(s.status)}</span>
+                </td>
+              `;
+            case "acoes":
+              return `
+                <td style="text-align: center; white-space: nowrap;">
+                  <div style="display: inline-flex; gap: 0.25rem; align-items: center; justify-content: center; flex-wrap: wrap;">
+                    <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem;" onclick="abrirDetalhesSolicitacao(${s.id})" title="Visualizar materiais da demanda">
+                      <i data-lucide="eye" style="width: 12px; height: 12px;"></i> Ver
+                    </button>
+                    <button class="btn ${devolvida ? 'btn-primary' : 'btn-outline'}" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; ${devolvida ? 'background: #ea580c; border-color: #ea580c; color: white;' : 'color: #1e3a8a; border-color: #cbd5e1;'}" onclick="editarSolicitacao(${s.id})" title="${devolvida ? 'Corrigir demanda devolvida e reenviar' : 'Carregar no formulário para editar'}">
+                      <i data-lucide="edit-3" style="width: 12px; height: 12px;"></i> ${devolvida ? 'Corrigir' : 'Editar'}
+                    </button>
+                    ${isAdminOuSec ? `
+                      <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #4338ca; border-color: #c7d2fe;" onclick="pesquisaMercadoService.abrirModalPesquisa(${s.id})" title="Pesquisa de Mercado no Painel de Preços (IN 65/2021 - Administrador)">
+                        <i data-lucide="bar-chart-3" style="width: 12px; height: 12px;"></i> Pesquisar
+                      </button>
+                      <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #c2410c; border-color: #fdba74; background: #fff7ed;" onclick="abrirModalDevolverDemanda(${s.id})" title="Devolver demanda ao solicitante com mensagem para edição">
+                        <i data-lucide="undo-2" style="width: 12px; height: 12px;"></i> Devolver
+                      </button>
+                      <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #d97706; border-color: #fde68a;" onclick="abrirModalStatusDemanda(${s.id})" title="Alterar status administrativo">
+                        <i data-lucide="tag" style="width: 12px; height: 12px;"></i> Status
+                      </button>
+                      <button class="btn btn-outline" style="padding: 0.25rem 0.45rem; font-size: 0.72rem; color: #dc2626; border-color: #fecaca;" onclick="excluirSolicitacaoDemanda(${s.id})" title="Mover demanda para a Lixeira (Administrador)">
+                        <i data-lucide="trash-2" style="width: 12px; height: 12px;"></i> Excluir
+                      </button>
+                    ` : ''}
+                    ${!isAdminOuSec ? `
+                      <button class="btn btn-success" style="padding: 0.25rem 0.5rem; font-size: 0.72rem; background: #059669; border-color: #059669;" onclick="enviarSolicitacaoSalvaPorEmail(${s.id})" title="Enviar esta demanda ao setor por e-mail">
+                        <i data-lucide="send" style="width: 12px; height: 12px;"></i> Enviar
+                      </button>
+                    ` : ''}
+                  </div>
+                </td>
+              `;
+            default:
+              return `<td>-</td>`;
+          }
+        }).join("");
+
+        return `<tr style="${devolvida ? 'background: #fffaf5;' : ''}">${celulas}</tr>`;
+      }).join("");
       lucide.createIcons();
     }
 
@@ -4534,6 +5127,8 @@
           return;
         }
 
+        const isAdmin = isUsuarioSessaoAdmin();
+        const situacaoEnvioDet = obterSituacaoEnvioDemandante(sol);
         const container = document.getElementById("conteudoModalDetalhes");
         const categoriaConsolidada = calcularResumoCategoriasDemanda(sol.itens || [], sol.categoria || "Consumo");
         const devolvida = isDemandaDevolvida(sol);
@@ -4573,6 +5168,14 @@
               <div class="label">Tipos de Itens</div>
               <div class="value" style="display: flex; gap: 4px; flex-wrap: wrap;">${renderizarBadgesCategoriasDemanda(sol)}</div>
             </div>
+            ${isAdmin ? `
+            <div class="preview-field" style="grid-column: 1 / -1;">
+              <div class="label">Situação de Envio (Demandante)</div>
+              <div class="value" style="display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px;">
+                <span class="badge ${situacaoEnvioDet.badgeClass}">${situacaoEnvioDet.label}</span>
+                <span style="font-size: 0.82rem; font-weight: 500; color: #475569;">${escapeHtml(situacaoEnvioDet.sublabel)}</span>
+              </div>
+            </div>` : ''}
             ${sol.justificativa ? `
             <div class="preview-field" style="grid-column: 1 / -1;">
               <div class="label">Justificativa Geral da Demanda</div>
@@ -4636,7 +5239,6 @@
           </div>
         `;
 
-        const isAdmin = isUsuarioSessaoAdmin();
         const naLixeira = isDemandaExcluida(sol);
         const btnEditarModal = document.getElementById("btnModalEditar");
         const btnEnviarModal = document.getElementById("btnModalEnviar");
@@ -4645,7 +5247,7 @@
         const btnRestaurarModal = document.getElementById("btnModalRestaurar");
         const btnPesquisaModal = document.getElementById("btnModalPesquisaMercado");
         if (btnEditarModal) btnEditarModal.style.display = naLixeira ? "none" : "inline-flex";
-        if (btnEnviarModal) btnEnviarModal.style.display = naLixeira ? "none" : "inline-flex";
+        if (btnEnviarModal) btnEnviarModal.style.display = (!naLixeira && !isAdmin) ? "inline-flex" : "none";
         if (btnDevolverModal) btnDevolverModal.style.display = (!naLixeira && isAdmin) ? "inline-flex" : "none";
         if (btnExcluirModal) btnExcluirModal.style.display = (!naLixeira && isAdmin) ? "inline-flex" : "none";
         if (btnRestaurarModal) btnRestaurarModal.style.display = (naLixeira && isAdmin) ? "inline-flex" : "none";
@@ -5213,6 +5815,8 @@
       let analiseCount = 0;
       let devolvidasCount = 0;
       let cadastradasCount = 0;
+      let enviadasCount = 0;
+      let apenasCadastradasCount = 0;
 
       // Setores aggregation
       const setoresMap = {};
@@ -5225,6 +5829,10 @@
         else if (st.includes("aprovad")) aprovadasCount++;
         else if (st.includes("analise") || st.includes("análise")) analiseCount++;
         else cadastradasCount++;
+
+        const sitEnvio = obterSituacaoEnvioDemandante(d).codigo;
+        if (sitEnvio === "enviada") enviadasCount++;
+        else if (sitEnvio === "apenas_cadastrada") apenasCadastradasCount++;
 
         const setor = (d.setor_solicitante || "Não Especificado").trim();
         if (!setoresMap[setor]) {
@@ -5278,7 +5886,7 @@
             <div class="kpi-content">
               <div class="kpi-label">Total de Demandas</div>
               <div class="kpi-value" style="color: #047857;">${totalDemandas}</div>
-              <div class="kpi-sub">${cadastradasCount} cadastradas &bull; ${aprovadasCount} aprovadas${devolvidasCount > 0 ? ` &bull; <span style="color:#c2410c;font-weight:700;">${devolvidasCount} devolvida${devolvidasCount === 1 ? '' : 's'}</span>` : ''}</div>
+              <div class="kpi-sub">${enviadasCount} enviada${enviadasCount === 1 ? '' : 's'} &bull; ${apenasCadastradasCount} apenas cadastrada${apenasCadastradasCount === 1 ? '' : 's'}${devolvidasCount > 0 ? ` &bull; <span style="color:#c2410c;font-weight:700;">${devolvidasCount} devolvida${devolvidasCount === 1 ? '' : 's'}</span>` : ''}</div>
             </div>
             <div class="kpi-icon-box" style="background: #ecfdf5; color: #047857;">
               <i data-lucide="clipboard-check" style="width: 22px; height: 22px;"></i>
@@ -5576,6 +6184,10 @@
 
     // DISPARO DE E-MAIL A PARTIR DE UMA DEMANDA JÁ SALVA NO HISTÓRICO
     async function enviarSolicitacaoSalvaPorEmail(id) {
+      if (isUsuarioSessaoAdmin()) {
+        mostrarToast("A opção de envio é exclusiva do setor demandante.", "info");
+        return;
+      }
       const idKey = String(id);
       if (enviosPorIdEmAndamento.has(idKey)) {
         return;

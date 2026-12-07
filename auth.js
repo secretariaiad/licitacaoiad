@@ -767,6 +767,12 @@ const authService = {
 
     const isAdmin = this.isUsuarioAdmin(usuario);
 
+    // Ocultar botão de envio ao setor de suprimentos para administradores
+    const btnEnviarForm = document.getElementById("btnEnviarSuprimentos");
+    if (btnEnviarForm) {
+      btnEnviarForm.style.display = isAdmin ? "none" : "inline-flex";
+    }
+
     // Controle da aba Painel de Gestão (visível e padrão para administradores)
     const btnGestao = document.getElementById("tabBtnGestao");
     if (isAdmin) {
