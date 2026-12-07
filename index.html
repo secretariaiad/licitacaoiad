@@ -2624,15 +2624,10 @@
         }
       }, 5000);
 
-      // Prevenção e salvamento instantâneo se a aba for fechada ou ocultada
-      window.addEventListener("beforeunload", (e) => {
+      // Salvamento instantâneo do rascunho se a aba for fechada ou atualizada (sem bloquear recarregamento)
+      window.addEventListener("beforeunload", () => {
         if (typeof salvarRascunhoLocal === "function") {
           salvarRascunhoLocal(true);
-        }
-        if (itensDaDemanda.length > 0 || (document.getElementById("justificativaGeral")?.value || "").trim().length > 10) {
-          e.preventDefault();
-          e.returnValue = "Você possui dados nesta solicitação. Eles estão salvos no rascunho automático.";
-          return e.returnValue;
         }
       });
 
@@ -6142,7 +6137,9 @@
 
         // Itens
         (d.itens || []).forEach(it => {
-          const chave = (it.codigo && it.codigo !== "-") ? it.codigo : (it.descricao || "Item");
+          const codLimpo = String(it.codigo || "").trim();
+          const semCodigoOficial = !codLimpo || codLimpo === "-" || codLimpo.toUpperCase().includes("CATMAT") || it.fora_catalogo || it.id_item === "CUSTOM";
+          const chave = semCodigoOficial ? ("DESC:" + normalizarTexto(it.descricao || "Item")) : codLimpo;
           if (!itensMap[chave]) {
             itensMap[chave] = {
               codigo: it.codigo || "-",
