@@ -1153,6 +1153,15 @@
       transition: width 0.4s ease;
     }
 
+    .top-item-row {
+      cursor: pointer;
+      transition: background-color 0.15s ease;
+    }
+
+    .top-item-row:hover {
+      background: #eff6ff !important;
+    }
+
     /* STATUS DE DEMANDAS */
     .status-badge-cadastrada { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
     .status-badge-enviada { background: #dcfce7; color: #166534; border: 1px solid #86efac; font-weight: 600; }
@@ -2022,6 +2031,24 @@
     </section>
   </main>
 
+  <!-- MODAL DE DEMANDAS RELACIONADAS A UM TOP ITEM (PAINEL DE GESTÃO) -->
+  <div id="modalDemandasDoItem" class="modal-overlay" style="z-index: 10030; display: none;" onclick="if(event.target===this) fecharModalDemandasDoItem()">
+    <div class="modal-card" style="max-width: 820px; width: 95%;">
+      <div class="card-header" style="background: var(--primary); color: white;">
+        <h2 id="tituloModalDemandasDoItem" style="color: white;"><i data-lucide="package" style="width: 20px; height: 20px;"></i> Demandas que solicitaram este item</h2>
+        <button type="button" onclick="fecharModalDemandasDoItem()" style="background: transparent; border: none; color: white; cursor: pointer;">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+      <div class="card-body" id="conteudoModalDemandasDoItem" style="max-height: 68vh; overflow-y: auto;">
+        <!-- Injetado dinamicamente via JS -->
+      </div>
+      <div style="padding: 0.9rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: flex-end;">
+        <button type="button" class="btn btn-outline" onclick="fecharModalDemandasDoItem()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- MODAL DE DETALHES DA SOLICITAÇÃO -->
   <div id="modalDetalhes" class="modal-overlay" style="z-index: 10040;" onclick="fecharModalSeClicarFora(event)">
     <div class="modal-card">
@@ -2444,6 +2471,7 @@
     let solsAtivasHistoricoCache = [];
     let filtroEnvioHistoricoAtual = "todos";
     let colunaArrastandoHistorico = null;
+    let topItensPainelCache = [];
 
     // INICIALIZAÇÃO
     document.addEventListener("DOMContentLoaded", async () => {
@@ -5836,19 +5864,49 @@
               unidade: it.unidade || "UN",
               qtdTotal: 0,
               valorTotal: 0,
-              demandasCount: 0
+              demandasCount: 0,
+              demandasPorId: {}
             };
           }
           const qtd = Number(it.quantidade || 1);
           const vUnit = Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0));
+          const vTot = qtd * vUnit;
           itensMap[chave].qtdTotal += qtd;
-          itensMap[chave].valorTotal += (qtd * vUnit);
-          itensMap[chave].demandasCount += 1;
+          itensMap[chave].valorTotal += vTot;
+
+          if (!itensMap[chave].demandasPorId[d.id]) {
+            itensMap[chave].demandasPorId[d.id] = {
+              id: d.id,
+              data_solicitacao: d.data_solicitacao || "-",
+              nome_solicitante: d.nome_solicitante || "-",
+              setor_solicitante: d.setor_solicitante || "-",
+              status: d.status || "Cadastrada",
+              qtdNaDemanda: 0,
+              valorNaDemanda: 0
+            };
+          }
+          itensMap[chave].demandasPorId[d.id].qtdNaDemanda += qtd;
+          itensMap[chave].demandasPorId[d.id].valorNaDemanda += vTot;
         });
       });
 
       const listaSetores = Object.values(setoresMap).sort((a, b) => b.totalValor - a.totalValor);
-      const listaTopItens = Object.values(itensMap).sort((a, b) => b.qtdTotal - a.qtdTotal).slice(0, 7);
+      const listaTopItens = Object.values(itensMap)
+        .map(entry => {
+          const demandasRel = Object.values(entry.demandasPorId).sort((a, b) => (Number(b.id) || 0) - (Number(a.id) || 0));
+          return {
+            codigo: entry.codigo,
+            descricao: entry.descricao,
+            unidade: entry.unidade,
+            qtdTotal: entry.qtdTotal,
+            valorTotal: entry.valorTotal,
+            demandasCount: demandasRel.length,
+            demandas: demandasRel
+          };
+        })
+        .sort((a, b) => b.qtdTotal - a.qtdTotal)
+        .slice(0, 7);
+      topItensPainelCache = listaTopItens;
       const maiorSetor = listaSetores.length > 0 ? listaSetores[0] : null;
 
       // 1. KPIs
@@ -5992,21 +6050,26 @@
                 </tr>
               </thead>
               <tbody>
-                ${listaTopItens.map((it, idx) => `
-                  <tr>
+                ${listaTopItens.map((it, idx) => {
+                  const numsDemandas = it.demandas.map(dm => `#${dm.id}`).join(", ");
+                  const tooltip = it.demandas.length === 1
+                    ? `Clique para abrir a Demanda #${it.demandas[0].id}`
+                    : `Clique para ver as ${it.demandas.length} demandas (${numsDemandas})`;
+                  return `
+                  <tr class="top-item-row" onclick="abrirDemandaDoTopItem(${idx})" title="${escapeHtml(tooltip)}">
                     <td style="font-weight: 700; color: #64748b; text-align: center;">${idx + 1}</td>
                     <td>
-                      <div style="font-weight: 600; color: #1e293b; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(it.descricao)}">
+                      <div style="font-weight: 600; color: #1e3a8a; max-width: 250px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;" title="${escapeHtml(it.descricao)}">
                         ${escapeHtml(it.descricao)}
                       </div>
                       <div style="font-size: 0.7rem; color: var(--text-muted);">
-                        Cód: ${escapeHtml(it.codigo)} &bull; ${it.demandasCount} ${it.demandasCount === 1 ? 'pedido' : 'pedidos'}
+                        Cód: ${escapeHtml(it.codigo)} &bull; ${it.demandasCount === 1 ? `Demanda ${numsDemandas}` : `${it.demandasCount} pedidos (${numsDemandas})`}
                       </div>
                     </td>
                     <td style="text-align: center; font-weight: 700; color: #0f172a;">${it.qtdTotal} ${escapeHtml(it.unidade)}</td>
                     <td style="text-align: right; font-weight: 700; color: var(--primary);">${formatarMoeda(it.valorTotal)}</td>
                   </tr>
-                `).join("")}
+                `;}).join("")}
               </tbody>
             </table>
           `;
@@ -6015,6 +6078,86 @@
 
       if (window.lucide && typeof window.lucide.createIcons === "function") {
         window.lucide.createIcons();
+      }
+    }
+
+    function abrirDemandaDoTopItem(idx) {
+      const item = topItensPainelCache[idx];
+      if (!item || !Array.isArray(item.demandas) || item.demandas.length === 0) {
+        mostrarToast("Nenhuma demanda vinculada encontrada para este item.", "warning");
+        return;
+      }
+
+      if (item.demandas.length === 1) {
+        abrirDetalhesSolicitacao(item.demandas[0].id);
+        return;
+      }
+
+      const modal = document.getElementById("modalDemandasDoItem");
+      const titulo = document.getElementById("tituloModalDemandasDoItem");
+      const conteudo = document.getElementById("conteudoModalDemandasDoItem");
+      if (!modal || !conteudo) return;
+
+      if (titulo) {
+        titulo.innerHTML = `<i data-lucide="package" style="width: 20px; height: 20px;"></i> Pedidos do Item (${item.demandas.length} demandas)`;
+      }
+
+      conteudo.innerHTML = `
+        <div style="background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 6px; padding: 0.75rem 1rem; margin-bottom: 1rem;">
+          <div style="font-weight: 700; color: #1e3a8a; font-size: 0.95rem;">${escapeHtml(item.descricao)}</div>
+          <div style="font-size: 0.78rem; color: #475569; margin-top: 3px;">
+            Código: <strong>${escapeHtml(item.codigo)}</strong> &bull;
+            Quantidade total somada: <strong>${item.qtdTotal} ${escapeHtml(item.unidade)}</strong> &bull;
+            Valor acumulado: <strong>${formatarMoeda(item.valorTotal)}</strong>
+          </div>
+        </div>
+        <div class="items-table-wrapper" style="margin-top: 0;">
+          <table class="items-table">
+            <thead>
+              <tr>
+                <th style="width: 60px;">Nº</th>
+                <th>Solicitante / Setor</th>
+                <th style="width: 100px; text-align: center;">Qtd. do Item</th>
+                <th style="width: 115px; text-align: right;">Subtotal</th>
+                <th style="width: 130px; text-align: center;">Status</th>
+                <th style="width: 120px; text-align: center;">Ação</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${item.demandas.map(d => `
+                <tr class="top-item-row" onclick="abrirDetalhesSolicitacao(${d.id})" title="Clique para abrir a Demanda #${d.id}">
+                  <td style="font-weight: 700; color: var(--primary);">#${d.id}</td>
+                  <td>
+                    <strong>${escapeHtml(d.nome_solicitante)}</strong>
+                    <div style="font-size: 0.75rem; color: var(--text-muted);">${escapeHtml(d.setor_solicitante)} &bull; ${escapeHtml(d.data_solicitacao)}</div>
+                  </td>
+                  <td style="text-align: center; font-weight: 600;">${d.qtdNaDemanda} ${escapeHtml(item.unidade)}</td>
+                  <td style="text-align: right; font-weight: 700; color: var(--primary);">${formatarMoeda(d.valorNaDemanda)}</td>
+                  <td style="text-align: center;"><span class="badge ${getStatusBadgeClass(d.status)}">${escapeHtml(d.status)}</span></td>
+                  <td style="text-align: center;">
+                    <button type="button" class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;" onclick="event.stopPropagation(); abrirDetalhesSolicitacao(${d.id})">
+                      <i data-lucide="eye" style="width: 13px; height: 13px;"></i> Ver Demanda
+                    </button>
+                  </td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      modal.classList.add("open", "show");
+      modal.style.display = "flex";
+      if (window.lucide && typeof window.lucide.createIcons === "function") {
+        window.lucide.createIcons();
+      }
+    }
+
+    function fecharModalDemandasDoItem() {
+      const modal = document.getElementById("modalDemandasDoItem");
+      if (modal) {
+        modal.classList.remove("open", "show");
+        modal.style.display = "";
       }
     }
 
