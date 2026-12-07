@@ -1162,6 +1162,18 @@
       background: #eff6ff !important;
     }
 
+    .match-itens-box {
+      margin-top: 5px;
+      font-size: 0.74rem;
+      color: #1e3a8a;
+      background: #eff6ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 4px;
+      padding: 4px 7px;
+      max-width: 390px;
+      line-height: 1.35;
+    }
+
     /* STATUS DE DEMANDAS */
     .status-badge-cadastrada { background: #e0f2fe; color: #0369a1; border: 1px solid #bae6fd; }
     .status-badge-enviada { background: #dcfce7; color: #166534; border: 1px solid #86efac; font-weight: 600; }
@@ -2003,7 +2015,29 @@
           </div>
         </div>
         <div class="card-body" style="padding: 0;">
-          <div class="items-table-wrapper" style="border: none;">
+          <div style="background: #f8fafc; border-bottom: 1px solid var(--border); padding: 0.75rem 1.25rem; display: flex; align-items: center; gap: 0.75rem; flex-wrap: wrap;">
+            <div style="position: relative; flex: 1; min-width: 260px;">
+              <i data-lucide="search" style="position: absolute; left: 0.75rem; top: 50%; transform: translateY(-50%); width: 16px; height: 16px; color: #64748b; pointer-events: none;"></i>
+              <input
+                type="text"
+                id="campoBuscaItensHistorico"
+                class="form-control"
+                placeholder="Pesquisar por item, código CATMAT, especificação, solicitante, setor ou nº da demanda..."
+                oninput="aoPesquisarItensHistorico(this.value)"
+                autocomplete="off"
+                style="padding-left: 2.35rem; padding-right: 2rem; font-size: 0.85rem;"
+              >
+              <button
+                type="button"
+                id="btnLimparBuscaItensHistorico"
+                onclick="limparBuscaItensHistorico()"
+                style="display: none; position: absolute; right: 0.5rem; top: 50%; transform: translateY(-50%); background: transparent; border: none; color: #64748b; font-size: 1.15rem; line-height: 1; cursor: pointer; padding: 0.15rem 0.35rem;"
+                title="Limpar pesquisa"
+              >&times;</button>
+            </div>
+            <span id="resumoBuscaItensHistorico" style="font-size: 0.78rem; color: #475569; font-weight: 600; display: none;"></span>
+          </div>
+          <div class="items-table-wrapper" style="border: none; margin-top: 0;">
             <table class="items-table">
               <thead id="cabecalhoTabelaHistorico">
                 <tr>
@@ -2470,6 +2504,7 @@
     ];
     let solsAtivasHistoricoCache = [];
     let filtroEnvioHistoricoAtual = "todos";
+    let termoBuscaHistoricoAtual = "";
     let colunaArrastandoHistorico = null;
     let topItensPainelCache = [];
 
@@ -4542,6 +4577,68 @@
       renderizarTabelaHistorico();
     }
 
+    function buscarItensCorrespondentesNaDemanda(demanda, termos) {
+      if (!demanda || !Array.isArray(demanda.itens) || !Array.isArray(termos) || termos.length === 0) {
+        return [];
+      }
+      return demanda.itens.filter(it => {
+        const textoItem = normalizarTexto([
+          it.descricao,
+          it.codigo,
+          it.especificacoes,
+          it.observacoes,
+          it.desc_subelemento,
+          it.categoria_item
+        ].filter(Boolean).join(" "));
+        return termos.every(t => textoItem.includes(t));
+      });
+    }
+
+    function demandaCorrespondeBuscaHistorico(demanda, termos) {
+      if (!Array.isArray(termos) || termos.length === 0) {
+        return { corresponde: true, itensEncontrados: [] };
+      }
+      const itensEncontrados = buscarItensCorrespondentesNaDemanda(demanda, termos);
+      if (itensEncontrados.length > 0) {
+        return { corresponde: true, itensEncontrados };
+      }
+      const textoItens = (Array.isArray(demanda?.itens) ? demanda.itens : [])
+        .map(it => [it.descricao, it.codigo, it.especificacoes, it.observacoes, it.desc_subelemento, it.categoria_item].filter(Boolean).join(" "))
+        .join(" ");
+      const textoGeral = normalizarTexto([
+        demanda?.id !== undefined ? `#${demanda.id} ${demanda.id}` : "",
+        demanda?.nome_solicitante,
+        demanda?.setor_solicitante,
+        demanda?.email,
+        demanda?.siape,
+        demanda?.justificativa,
+        demanda?.status,
+        textoItens
+      ].filter(Boolean).join(" "));
+      return {
+        corresponde: termos.every(t => textoGeral.includes(t)),
+        itensEncontrados: []
+      };
+    }
+
+    function aoPesquisarItensHistorico(valor) {
+      termoBuscaHistoricoAtual = String(valor || "");
+      const btnLimpar = document.getElementById("btnLimparBuscaItensHistorico");
+      if (btnLimpar) {
+        btnLimpar.style.display = termoBuscaHistoricoAtual.trim().length > 0 ? "inline-block" : "none";
+      }
+      renderizarTabelaHistorico();
+    }
+
+    function limparBuscaItensHistorico() {
+      const input = document.getElementById("campoBuscaItensHistorico");
+      if (input) {
+        input.value = "";
+        input.focus();
+      }
+      aoPesquisarItensHistorico("");
+    }
+
     function demandaPertenceAoUsuario(demanda, usuario) {
       if (!demanda || !usuario) return false;
       const emailU = (usuario.email || "").toLowerCase().trim();
@@ -4786,10 +4883,47 @@
         listaFiltrada = listaFiltrada.filter(d => obterSituacaoEnvioDemandante(d).codigo === filtroEnvioHistoricoAtual);
       }
 
+      // Aplica pesquisa por itens / texto (todos os usuários)
+      const termosBusca = normalizarTexto(termoBuscaHistoricoAtual).split(/\s+/).filter(Boolean);
+      const matchesPorDemandaId = new Map();
+      if (termosBusca.length > 0) {
+        const filtradaBusca = [];
+        let totalItensEncontrados = 0;
+        listaFiltrada.forEach(d => {
+          const res = demandaCorrespondeBuscaHistorico(d, termosBusca);
+          if (res.corresponde) {
+            filtradaBusca.push(d);
+            if (res.itensEncontrados.length > 0) {
+              matchesPorDemandaId.set(String(d.id), res.itensEncontrados);
+              totalItensEncontrados += res.itensEncontrados.length;
+            }
+          }
+        });
+        listaFiltrada = filtradaBusca;
+        const resumoBuscaEl = document.getElementById("resumoBuscaItensHistorico");
+        if (resumoBuscaEl) {
+          resumoBuscaEl.style.display = "inline-block";
+          const txtDem = `${listaFiltrada.length} de ${solsAtivasHistoricoCache.length} demanda${solsAtivasHistoricoCache.length === 1 ? "" : "s"}`;
+          const txtIt = totalItensEncontrados > 0
+            ? ` • ${totalItensEncontrados} ${totalItensEncontrados === 1 ? "item encontrado" : "itens encontrados"}`
+            : "";
+          resumoBuscaEl.textContent = `Mostrando ${txtDem}${txtIt}`;
+        }
+      } else {
+        const resumoBuscaEl = document.getElementById("resumoBuscaItensHistorico");
+        if (resumoBuscaEl) {
+          resumoBuscaEl.style.display = "none";
+          resumoBuscaEl.textContent = "";
+        }
+      }
+
       if (!listaFiltrada || listaFiltrada.length === 0) {
-        const msgVazia = solsAtivasHistoricoCache.length === 0
-          ? "Nenhuma solicitação cadastrada ainda."
-          : "Nenhuma demanda encontrada para o filtro selecionado.";
+        let msgVazia = "Nenhuma solicitação cadastrada ainda.";
+        if (solsAtivasHistoricoCache.length > 0) {
+          msgVazia = termosBusca.length > 0
+            ? `Nenhuma demanda ou item encontrado para "${escapeHtml(termoBuscaHistoricoAtual.trim())}".`
+            : "Nenhuma demanda encontrada para o filtro selecionado.";
+        }
         tbody.innerHTML = `
           <tr>
             <td colspan="${colunas.length}" class="empty-state">
@@ -4803,19 +4937,33 @@
       }
 
       const listaOrdenada = ordenarDemandasHistorico(listaFiltrada, cfg.sortKey, cfg.sortDir);
+      const temColunaSolicitante = colunas.some(c => c.key === "nome_solicitante");
+      const primeiraColunaTexto = colunas.find(c => ["nome_solicitante", "setor_solicitante", "id", "data_solicitacao"].includes(c.key))?.key || colunas[0]?.key;
 
       tbody.innerHTML = listaOrdenada.map(s => {
         const badgeClass = getStatusBadgeClass(s.status);
         const devolvida = isDemandaDevolvida(s);
         const catBadges = renderizarBadgesCategoriasDemanda(s);
         const situacaoEnvio = obterSituacaoEnvioDemandante(s);
+        const itensEncontrados = matchesPorDemandaId.get(String(s.id)) || [];
+        const matchItensHtml = itensEncontrados.length > 0 ? `
+          <div class="match-itens-box">
+            <strong>🔍 ${itensEncontrados.length === 1 ? "Item encontrado" : `${itensEncontrados.length} itens encontrados`}:</strong>
+            ${itensEncontrados.slice(0, 3).map(it =>
+              `<div>&bull; ${escapeHtml(it.descricao || "Item")} <span style="color:#475569;">(Cód. ${escapeHtml(it.codigo || "-")} &mdash; ${it.quantidade || 1} ${escapeHtml(it.unidade || "UN")})</span></div>`
+            ).join("")}
+            ${itensEncontrados.length > 3 ? `<div style="color:#475569; font-style: italic;">+ ${itensEncontrados.length - 3} outro(s) item(ns)</div>` : ""}
+          </div>
+        ` : "";
+        const exibirMatchEm = temColunaSolicitante ? "nome_solicitante" : primeiraColunaTexto;
 
         const celulas = colunas.map(col => {
+          const extraMatch = col.key === exibirMatchEm ? matchItensHtml : "";
           switch (col.key) {
             case "id":
-              return `<td style="font-weight: 700; color: var(--primary);">#${s.id}</td>`;
+              return `<td style="font-weight: 700; color: var(--primary);">#${s.id}${extraMatch}</td>`;
             case "data_solicitacao":
-              return `<td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(s.data_solicitacao || "")}</td>`;
+              return `<td style="font-size: 0.8rem; color: var(--text-muted);">${escapeHtml(s.data_solicitacao || "")}${extraMatch}</td>`;
             case "nome_solicitante":
               return `
                 <td>
@@ -4826,6 +4974,7 @@
                       <strong>↩️ Devolvida:</strong> ${escapeHtml(s.observacoes_admin)}
                     </div>
                   ` : ''}
+                  ${extraMatch}
                 </td>
               `;
             case "setor_solicitante":
@@ -4833,6 +4982,7 @@
                 <td>
                   <span class="badge badge-subelem">${escapeHtml(s.setor_solicitante)}</span>
                   <div style="display: flex; gap: 3px; flex-wrap: wrap; margin-top: 4px;">${catBadges}</div>
+                  ${extraMatch}
                 </td>
               `;
             case "total_itens":
