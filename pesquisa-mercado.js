@@ -143,30 +143,50 @@ const pesquisaMercadoService = {
       "UN": "Unidade",
       "UND": "Unidade",
       "UNID": "Unidade",
+      "UNIDADE": "Unidade",
       "CX": "Caixa",
+      "CAIXA": "Caixa",
       "PCT": "Pacote",
+      "PACOTE": "Pacote",
       "M3": "Metro Cúbico",
       "M³": "Metro Cúbico",
+      "METRO CUBICO": "Metro Cúbico",
       "M2": "Metro Quadrado",
       "M²": "Metro Quadrado",
+      "METRO QUADRADO": "Metro Quadrado",
       "M": "Metro",
+      "METRO": "Metro",
       "KG": "Quilograma",
+      "QUILOGRAMA": "Quilograma",
       "G": "Grama",
+      "GRAMA": "Grama",
       "L": "Litro",
+      "LITRO": "Litro",
       "ML": "Mililitro",
+      "MILILITRO": "Mililitro",
       "LT": "Lata",
+      "LATA": "Lata",
       "FR": "Frasco",
+      "FRASCO": "Frasco",
       "GL": "Galão",
+      "GALAO": "Galão",
       "PT": "Pote",
+      "POTE": "Pote",
       "RO": "Rolo",
       "RL": "Rolo",
+      "ROLO": "Rolo",
       "JG": "Jogo",
+      "JOGO": "Jogo",
       "KIT": "Kit",
       "PAR": "Par",
       "TB": "Tubo",
+      "TUBO": "Tubo",
       "BL": "Bloco",
+      "BLOCO": "Bloco",
       "FD": "Fardo",
+      "FARDO": "Fardo",
       "BOB": "Bobina",
+      "BOBINA": "Bobina",
       "RESMA": "Resma"
     };
     return mapa[chave] || raw;
@@ -457,16 +477,21 @@ const pesquisaMercadoService = {
       candidatosValidos.push(a);
     }
 
-    // Segundo passo: compatibilidade de unidade (só descarta unidade divergente se existir >= 1 amostra na unidade da demanda)
+    // Segundo passo: compatibilidade de unidade (descarta unidade divergente ou ausente se existir >= 1 amostra na unidade da demanda)
     if (unDemNorm) {
       const apiCandidatos = candidatosValidos.filter(a => a.origem !== "manual");
-      const temMesmaUnidade = apiCandidatos.some(a => this.normalizarUnidade(a.siglaUnidadeFornecimento) === unDemNorm);
+      const temMesmaUnidade = apiCandidatos.some(a =>
+        this.normalizarUnidade(a.siglaUnidadeFornecimento || a.nomeUnidadeFornecimento) === unDemNorm
+      );
       if (temMesmaUnidade) {
         for (const a of apiCandidatos) {
-          const unAmostra = this.normalizarUnidade(a.siglaUnidadeFornecimento);
-          if (unAmostra && unAmostra !== unDemNorm) {
+          const unAmostra = this.normalizarUnidade(a.siglaUnidadeFornecimento || a.nomeUnidadeFornecimento);
+          if (!unAmostra) {
             a.incluido = false;
-            a.motivoDescarte = `Unidade de fornecimento divergente (${a.siglaUnidadeFornecimento} ≠ ${unidadeDemanda})`;
+            a.motivoDescarte = "Unidade de fornecimento não informada na contratação (API Compras.gov.br)";
+          } else if (unAmostra !== unDemNorm) {
+            a.incluido = false;
+            a.motivoDescarte = `Unidade de fornecimento divergente (${a.siglaUnidadeFornecimento || a.nomeUnidadeFornecimento} ≠ ${unidadeDemanda})`;
           }
         }
       }
@@ -733,6 +758,7 @@ const pesquisaMercadoService = {
         codigo_pdm: "",
         nome_pdm: "",
         descricao: String(it.descricao || "Item"),
+        descricao_catmat_oficial: "",
         unidade: String(it.unidade || "UN"),
         quantidade: qtd,
         valor_solicitante: vUnitSol,
@@ -955,6 +981,10 @@ const pesquisaMercadoService = {
             it.codigo_pdm = apiLimitados[0].codigoPdm;
             it.nome_pdm = apiLimitados[0].nomePdm || "";
           }
+          const regDescOficial = brutos.find(r => r && (r.descricaoItem || r.descricaoDetalhadaItem));
+          if (regDescOficial) {
+            it.descricao_catmat_oficial = String(regDescOficial.descricaoItem || regDescOficial.descricaoDetalhadaItem || "").trim();
+          }
 
           const combinadas = [...apiLimitados, ...manuaisExistentes];
           it.amostras = this.aplicarSaneamentoAutomatico(combinadas, it.unidade, params.regraOutlier, dataLimiteIso);
@@ -1029,6 +1059,10 @@ const pesquisaMercadoService = {
         it.codigo_pdm = apiLimitados[0].codigoPdm;
         it.nome_pdm = apiLimitados[0].nomePdm || "";
       }
+      const regDescOficial = brutos.find(r => r && (r.descricaoItem || r.descricaoDetalhadaItem));
+      if (regDescOficial) {
+        it.descricao_catmat_oficial = String(regDescOficial.descricaoItem || regDescOficial.descricaoDetalhadaItem || "").trim();
+      }
 
       it.amostras = this.aplicarSaneamentoAutomatico([...apiLimitados, ...manuaisExistentes], it.unidade, params.regraOutlier, dataLimiteIso);
       it.total_registros_api = Number(respApi?.totalRegistros || brutos.length || 0);
@@ -1096,6 +1130,12 @@ const pesquisaMercadoService = {
       const chaves = new Set(existentes.map(a => `${a.idCompra}|${a.numeroItemCompra}|${a.precoUnitario}`));
       const novos = projetados.filter(p => !chaves.has(`${p.idCompra}|${p.numeroItemCompra}|${p.precoUnitario}`));
       const combinados = this._ordenarAmostrasPorDataCompraDesc([...existentes, ...novos]).slice(0, this.MAX_AMOSTRAS_POR_ITEM);
+      if (!it.descricao_catmat_oficial) {
+        const regDescOficial = brutos.find(r => r && (r.descricaoItem || r.descricaoDetalhadaItem));
+        if (regDescOficial) {
+          it.descricao_catmat_oficial = String(regDescOficial.descricaoItem || regDescOficial.descricaoDetalhadaItem || "").trim();
+        }
+      }
 
       it.amostras = this.aplicarSaneamentoAutomatico(combinados, it.unidade, params.regraOutlier, dataLimiteIso);
       it.total_registros_api = Math.max(Number(it.total_registros_api || 0), Number(respPdm?.totalRegistros || brutos.length || 0));
@@ -1473,6 +1513,7 @@ const pesquisaMercadoService = {
         codigo_pdm: it.codigo_pdm,
         nome_pdm: it.nome_pdm,
         descricao: it.descricao,
+        descricao_catmat_oficial: it.descricao_catmat_oficial || "",
         unidade: it.unidade,
         quantidade: it.quantidade,
         valor_solicitante: Number(it.valor_solicitante || 0),
@@ -2088,14 +2129,20 @@ const pesquisaMercadoService = {
       if (av.stats.n > 0) itensComAmostrasValidas++;
 
       const cod = String(it.codigo_pesquisa || it.codigo_original || "").trim();
-      const descricaoCompleta = cod ? `${cod} - ${it.descricao || ""}` : (it.descricao || "-");
-
       const amostrasOrig = Array.isArray(it.amostras) ? it.amostras : [];
+      const amostraComDesc = amostrasOrig.find(a => a && a.origem !== "manual" && a.descricaoItem);
+      const descOficialPdf = (it.descricao_catmat_oficial && String(it.descricao_catmat_oficial).trim())
+        || (amostraComDesc && String(amostraComDesc.descricaoItem).trim())
+        || it.descricao
+        || "-";
+      const descricaoCompleta = cod ? `${cod} - ${descOficialPdf}` : descOficialPdf;
+
       const amostraMesmaUnidade = amostrasOrig.find(a =>
         a && a.nomeUnidadeFornecimento && this.normalizarUnidade(a.siglaUnidadeFornecimento) === this.normalizarUnidade(it.unidade)
       ) || amostrasOrig.find(a => a && a.nomeUnidadeFornecimento);
-      const unidadeItemExtenso = (amostraMesmaUnidade && amostraMesmaUnidade.nomeUnidadeFornecimento)
-        || this._formatarUnidadeExtenso(it.unidade);
+      const unidadeItemExtenso = this._formatarUnidadeExtenso(
+        (amostraMesmaUnidade && amostraMesmaUnidade.nomeUnidadeFornecimento) || it.unidade
+      );
 
       const metodoLabel = av.metodo === "mediana"
         ? "Mediana"
@@ -2113,8 +2160,12 @@ const pesquisaMercadoService = {
           const qtdAmostra = am.quantidade !== undefined && am.quantidade !== null && am.quantidade !== ""
             ? String(am.quantidade)
             : "-";
-          const unAmostra = (am.nomeUnidadeFornecimento && String(am.nomeUnidadeFornecimento).trim())
-            || this._formatarUnidadeExtenso(am.siglaUnidadeFornecimento || it.unidade);
+          const unRawAmostra = am.origem === "manual"
+            ? (am.nomeUnidadeFornecimento || am.siglaUnidadeFornecimento || it.unidade)
+            : (am.nomeUnidadeFornecimento || am.siglaUnidadeFornecimento || "");
+          const unAmostra = String(unRawAmostra || "").trim()
+            ? this._formatarUnidadeExtenso(unRawAmostra)
+            : "-";
           const precoAmostra = this._formatarMoeda4(am.precoUnitario);
           const dataAmostra = this._formatarDataBr(am.dataCompra || am.dataResultado);
           const compoe = am.incluido ? "Sim" : "Não";
