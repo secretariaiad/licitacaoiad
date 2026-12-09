@@ -14,8 +14,9 @@
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <script src="supabase-config.js?v=20261207_01"></script>
   <script src="auth.js?v=20261207_01"></script>
-  <script src="demandas-supabase.js?v=20261207_01"></script>
-  <script src="pesquisa-mercado.js?v=20261209_01"></script>
+  <script src="demandas-supabase.js?v=20261209_02"></script>
+  <script src="pesquisa-mercado.js?v=20261209_03"></script>
+  <script src="catmat-sugestor.js?v=20261209_02"></script>
   <!-- Base de Itens Ativos (Carregamento nativo 100% compativel com file:// e GitHub Pages) -->
   <script src="itens_catalogo.js"></script>
 
@@ -1603,6 +1604,9 @@
           <button type="button" class="btn btn-outline" style="color: #1e3a8a; border-color: #cbd5e1;" onclick="exportarRelatorioConsolidadoCSV()" title="Baixar planilha consolidada de todas as demandas">
             <i data-lucide="file-spreadsheet" style="width: 14px; height: 14px;"></i> Exportar Relatório Geral (CSV)
           </button>
+          <button type="button" class="btn btn-outline" style="color: #92400e; border-color: #fde68a; background: #fffbeb;" id="btnAbrirSugerirCatmatGestao" onclick="catmatSugestorService.abrirVisaoGeralSemCatmat()" title="Sugerir códigos CATMAT pela descrição para itens sem catálogo">
+            <i data-lucide="sparkles" style="width: 14px; height: 14px;"></i> Sugerir CATMAT (<span id="badgeSemCatmatGestao">0</span>)
+          </button>
           <button type="button" class="btn btn-outline" style="color: #64748b; border-color: #cbd5e1;" id="btnAbrirLixeiraGestao" onclick="abrirModalLixeira()" title="Ver demandas movidas para a Lixeira">
             <i data-lucide="trash-2" style="width: 14px; height: 14px;"></i> Lixeira (<span id="badgeLixeiraGestao">0</span>)
           </button>
@@ -1891,7 +1895,12 @@
 
               <div class="form-grid" style="margin-top: 1rem;">
                 <div class="form-group col-6">
-                  <label for="customDescricao">Descrição Completa do Material / Objeto <span class="required">*</span></label>
+                  <div style="display: flex; justify-content: space-between; align-items: center; gap: 0.5rem; margin-bottom: 0.35rem;">
+                    <label for="customDescricao" style="margin-bottom: 0;">Descrição Completa do Material / Objeto <span class="required">*</span></label>
+                    <button type="button" onclick="catmatSugestorService.abrirParaFormularioCustom()" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 0.75rem; font-weight: 600; padding: 0.22rem 0.6rem; border-radius: 5px; cursor: pointer; display: inline-flex; align-items: center; gap: 4px;" title="Analisar a descrição e sugerir códigos CATMAT compatíveis">
+                      <i data-lucide="sparkles" style="width: 13px; height: 13px;"></i> Sugerir CATMAT pela descrição
+                    </button>
+                  </div>
                   <input type="text" id="customDescricao" class="form-control" placeholder="Ex: Papel artesanal kozo japonês 40g, Kit de goivas para xilogravura, Peça sob medida..." required>
                 </div>
 
@@ -2524,6 +2533,24 @@
     </div>
   </div>
 
+  <!-- MODAL INDEPENDENTE: SUGERIR CATMAT PELA DESCRIÇÃO (FORA DA PESQUISA DE PREÇO) -->
+  <div id="modalSugerirCatmat" class="modal-overlay" style="z-index: 10065; display: none;" onclick="if(event.target===this) catmatSugestorService.fecharModal()">
+    <div class="modal-card" style="max-width: 920px; width: 96%;">
+      <div class="card-header" style="background: #b45309; color: white;">
+        <h2 style="color: white;"><i data-lucide="sparkles" style="width: 20px; height: 20px;"></i> Sugerir Código CATMAT pela Descrição</h2>
+        <button type="button" onclick="catmatSugestorService.fecharModal()" style="background: transparent; border: none; color: white; cursor: pointer;">
+          <i data-lucide="x" style="width: 20px; height: 20px;"></i>
+        </button>
+      </div>
+      <div class="card-body" id="conteudoModalSugerirCatmat" style="max-height: 75vh; overflow-y: auto;">
+        <!-- Injetado dinamicamente via catmat-sugestor.js -->
+      </div>
+      <div style="padding: 0.85rem 1.5rem; background: #fafafa; border-top: 1px solid var(--border); display: flex; justify-content: flex-end;">
+        <button type="button" class="btn btn-outline" onclick="catmatSugestorService.fecharModal()">Fechar</button>
+      </div>
+    </div>
+  </div>
+
   <!-- TOAST NOTIFICATION -->
   <div id="toastAlert" class="toast">
     <i data-lucide="check-circle" id="toastIcon" style="width: 20px; height: 20px;"></i>
@@ -3071,6 +3098,55 @@
       if (btnCustom) btnCustom.innerHTML = `<i data-lucide="plus" style="width: 18px; height: 18px;"></i> Inserir Item Fora do Catálogo`;
     }
 
+    function aplicarCatmatNoFormularioCustom(dadosCatmat, substituirDesc) {
+      if (!dadosCatmat || !dadosCatmat.codigo) return;
+
+      // Caso seja apenas um código manual sem registro completo no catálogo local
+      if (!dadosCatmat.descricao) {
+        const inpCod = document.getElementById("customCodigo");
+        if (inpCod) inpCod.value = dadosCatmat.codigo;
+        return;
+      }
+
+      // Captura valores já preenchidos pelo usuário no formulário personalizado
+      const descOrig = (document.getElementById("customDescricao")?.value || "").trim();
+      const qtdOrig = document.getElementById("customQtd")?.value || "1";
+      const valOrig = document.getElementById("customValorUnit")?.value || "";
+      const prioOrig = document.getElementById("customPrioridade")?.value || "Média";
+      const linksOrig = document.getElementById("customLinks")?.value || "";
+      const specsOrig = (document.getElementById("customJustificativa")?.value || "").trim();
+
+      fecharFormularioItemPersonalizado();
+
+      const itemOficial = {
+        id_item: dadosCatmat.id_item || "",
+        codigo: String(dadosCatmat.codigo).trim(),
+        descricao: substituirDesc ? dadosCatmat.descricao : (descOrig || dadosCatmat.descricao),
+        unidade: dadosCatmat.unidade || "UN",
+        elemento: dadosCatmat.elemento || "339030",
+        desc_elemento: dadosCatmat.desc_elemento || "MATERIAL DE CONSUMO",
+        subelemento: dadosCatmat.subelemento || "",
+        desc_subelemento: dadosCatmat.desc_subelemento || ""
+      };
+
+      itemSelecionadoAtual = itemOficial;
+      preencherPainelItem(itemOficial);
+
+      document.getElementById("itemQtd").value = qtdOrig;
+      document.getElementById("itemValorUnit").value = valOrig;
+      document.getElementById("itemPrioridade").value = prioOrig;
+      document.getElementById("itemLinks").value = linksOrig;
+      if (substituirDesc && descOrig && descOrig !== dadosCatmat.descricao) {
+        document.getElementById("itemJustificativa").value = specsOrig
+          ? `${specsOrig} | Desc. original: ${descOrig}`
+          : `Desc. original: ${descOrig}`;
+      } else {
+        document.getElementById("itemJustificativa").value = specsOrig;
+      }
+      calcularTotalItem();
+      if (window.lucide && typeof window.lucide.createIcons === "function") window.lucide.createIcons();
+    }
+
     function calcularTotalItemCustom() {
       const rawQtd = (document.getElementById("customQtd").value || "").replace(/[^0-9]/g, '');
       const qtd = parseInt(rawQtd, 10) || 0;
@@ -3340,7 +3416,9 @@
             <td style="font-weight: 600; color: var(--text-muted); text-align: center;">${idx + 1}</td>
             <td>
               ${it.fora_catalogo 
-                ? `<span class="badge" style="font-family: monospace; font-size: 0.68rem; background: #fef3c7; color: #92400e; border: 1px solid #fde68a;">${escapeHtml(it.codigo)}</span><div style="font-size: 0.68rem; color: #b45309; font-weight: 700; margin-top: 2px;">Fora do Catálogo</div>`
+                ? `<span class="badge" style="font-family: monospace; font-size: 0.68rem; background: #fef3c7; color: #92400e; border: 1px solid #fde68a;">${escapeHtml(it.codigo)}</span>
+                   <div style="font-size: 0.68rem; color: #b45309; font-weight: 700; margin-top: 2px;">Fora do Catálogo</div>
+                   <button type="button" onclick="catmatSugestorService.abrirParaItemCesta(${idx})" style="margin-top: 3px; background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 0.68rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; cursor: pointer;">Sugerir CATMAT</button>`
                 : `<span class="badge badge-primary" style="font-family: monospace;">${escapeHtml(it.codigo)}</span><div style="font-size: 0.7rem; color: var(--text-muted); margin-top: 2px;">ID: ${escapeHtml(it.id_item || '-')}</div>`
               }
             </td>
@@ -5418,7 +5496,13 @@
             `</div>`
           : "";
 
+        const naLixeira = isDemandaExcluida(sol);
         const totalItensModal = (sol.itens || []).length;
+        const qtdItensSemCatmatModal = (sol.itens || []).filter(it =>
+          typeof catmatSugestorService !== "undefined"
+            ? catmatSugestorService.itemSemCatmat(it)
+            : Boolean(it.fora_catalogo || it.id_item === "CUSTOM" || String(it.codigo || "").toUpperCase().includes("CATMAT"))
+        ).length;
         container.innerHTML = `
           <div style="margin-bottom: 1rem; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem; border-bottom: 1px solid var(--border); padding-bottom: 0.85rem;">
             <div>
@@ -5477,6 +5561,14 @@
           </div>
 
           <h4 style="font-size: 0.95rem; margin-bottom: 0.55rem; color: #334155;">Itens Integrados Demandados ao Setor de Licitação:</h4>
+          ${!naLixeira && qtdItensSemCatmatModal > 0 ? `
+            <div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.65rem; background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #d97706; border-radius: 6px; padding: 0.6rem 0.85rem; margin-bottom: 0.75rem; font-size: 0.8rem; color: #92400e;">
+              <span><strong>${qtdItensSemCatmatModal}</strong> ${qtdItensSemCatmatModal === 1 ? "item está" : "itens estão"} sem código CATMAT oficial (necessário para Pesquisa de Preços).</span>
+              <button type="button" class="btn btn-outline" style="padding: 0.28rem 0.65rem; font-size: 0.76rem; background: #ffffff; border-color: #f59e0b; color: #92400e; font-weight: 700;" onclick="catmatSugestorService.abrirParaDemanda(${sol.id})">
+                <i data-lucide="sparkles" style="width: 13px; height: 13px;"></i> Sugerir CATMAT (${qtdItensSemCatmatModal})
+              </button>
+            </div>
+          ` : ''}
           <div class="items-table-wrapper" style="margin-top: 0;">
             <table class="items-table modal-detalhes-table">
               <thead>
@@ -5497,9 +5589,11 @@
                   const catIt = inferirCategoriaDoItem(it, sol.categoria || "");
                   const especTxt = it.especificacoes || it.observacoes || "";
                   const codRaw = String(it.codigo || "-");
-                  const semCatmat = Boolean(it.fora_catalogo || it.id_item === "CUSTOM" || codRaw.toUpperCase().includes("CATMAT"));
+                  const semCatmat = typeof catmatSugestorService !== "undefined"
+                    ? catmatSugestorService.itemSemCatmat(it)
+                    : Boolean(it.fora_catalogo || it.id_item === "CUSTOM" || codRaw.toUpperCase().includes("CATMAT"));
                   const codigoHtml = semCatmat
-                    ? `<span class="badge badge-warning" style="white-space: nowrap; font-size: 0.7rem;" title="${escapeHtml(codRaw)}">Sem CATMAT</span>`
+                    ? `<span class="badge badge-warning" style="white-space: nowrap; font-size: 0.7rem;" title="${escapeHtml(codRaw)}">Sem CATMAT</span>${!naLixeira ? `<div style="margin-top: 4px;"><button type="button" onclick="catmatSugestorService.abrirParaItemDemanda(${sol.id}, ${i})" style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; font-size: 0.68rem; font-weight: 600; padding: 2px 6px; border-radius: 4px; cursor: pointer; white-space: nowrap;">Sugerir CATMAT</button></div>` : ''}`
                     : `<span class="badge badge-primary" style="font-family: monospace; white-space: nowrap;">${escapeHtml(codRaw)}</span>`;
                   return `
                   <tr>
@@ -5522,7 +5616,7 @@
             </table>
           </div>
 
-          <div style="margin-top: 1rem; padding: 0.85rem 1rem; background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
+        <div style="margin-top: 1rem; padding: 0.85rem 1rem; background: #f8fafc; border: 1px solid var(--border); border-radius: 6px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 0.75rem;">
             <div style="display: flex; gap: 0.45rem; flex-wrap: wrap; align-items: center;">
               ${subtotaisHtmlModal ? subtotaisHtmlModal.replace('justify-content: flex-end;', 'justify-content: flex-start; margin-bottom: 0;') : `<span style="font-size: 0.82rem; color: var(--text-muted);">Total de ${totalItensModal} ${totalItensModal === 1 ? "item" : "itens"}</span>`}
             </div>
@@ -5532,7 +5626,6 @@
           </div>
         `;
 
-        const naLixeira = isDemandaExcluida(sol);
         const btnEditarModal = document.getElementById("btnModalEditar");
         const btnEnviarModal = document.getElementById("btnModalEnviar");
         const btnDevolverModal = document.getElementById("btnModalDevolver");
@@ -6357,6 +6450,20 @@
             </table>
           `;
         }
+      }
+
+      const badgeSemCatmatGestao = document.getElementById("badgeSemCatmatGestao");
+      if (badgeSemCatmatGestao) {
+        let qtdSemCatmatTotal = 0;
+        demandasAtivas.forEach(d => {
+          (Array.isArray(d.itens) ? d.itens : []).forEach(it => {
+            const sem = typeof catmatSugestorService !== "undefined"
+              ? catmatSugestorService.itemSemCatmat(it)
+              : Boolean(it.fora_catalogo || it.id_item === "CUSTOM" || String(it.codigo || "").toUpperCase().includes("CATMAT"));
+            if (sem) qtdSemCatmatTotal++;
+          });
+        });
+        badgeSemCatmatGestao.textContent = String(qtdSemCatmatTotal);
       }
 
       if (window.lucide && typeof window.lucide.createIcons === "function") {

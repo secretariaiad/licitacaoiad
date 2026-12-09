@@ -7,7 +7,21 @@
 const pesquisaMercadoService = {
   TABELA: "pesquisas_mercado_dfd",
   LOCAL_KEY: "pesquisas_mercado_dfd_local_v1",
-  MAX_AMOSTRAS_POR_ITEM: 40,
+  MAX_AMOSTRAS_POR_ITEM: 200,
+
+  _ordenarAmostrasPorDataCompraDesc(lista) {
+    return (Array.isArray(lista) ? [...lista] : []).sort((a, b) => {
+      const da = String((a && (a.dataCompra || a.dataResultado)) || "").slice(0, 10);
+      const db = String((b && (b.dataCompra || b.dataResultado)) || "").slice(0, 10);
+      const cmpData = db.localeCompare(da);
+      if (cmpData !== 0) return cmpData;
+      const ra = String((a && a.dataResultado) || "").slice(0, 10);
+      const rb = String((b && b.dataResultado) || "").slice(0, 10);
+      const cmpRes = rb.localeCompare(ra);
+      if (cmpRes !== 0) return cmpRes;
+      return String((b && b.idCompra) || "").localeCompare(String((a && a.idCompra) || ""));
+    });
+  },
 
   MODALIDADES_MAP: {
     "1": "Convite",
@@ -38,6 +52,7 @@ const pesquisaMercadoService = {
     ultimoErroGeral: "",
     consultando: false,
     itens: [],
+    itensIgnoradosSemCatmat: [],
     itemExpandidoIdx: null,
     observacoesMetodologia: "",
     parametros: {
@@ -267,16 +282,19 @@ const pesquisaMercadoService = {
 
   calcularSnapshotHash(demanda) {
     if (!demanda) return "";
+    const catDemanda = String(demanda.categoria || "");
     const base = {
       id: demanda.id || null,
-      categoria: demanda.categoria || "",
-      itens: (Array.isArray(demanda.itens) ? demanda.itens : []).map(it => ({
-        codigo: String(it.codigo || "").trim(),
-        descricao: String(it.descricao || "").trim(),
-        unidade: String(it.unidade || "").trim(),
-        quantidade: Number(it.quantidade || 1),
-        valor: Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0))
-      }))
+      categoria: catDemanda,
+      itens: (Array.isArray(demanda.itens) ? demanda.itens : [])
+        .filter(it => this._itemTemCatmat(it, catDemanda))
+        .map(it => ({
+          codigo: String(it.codigo_pesquisa || it.codigo || "").trim(),
+          descricao: String(it.descricao || "").trim(),
+          unidade: String(it.unidade || "").trim(),
+          quantidade: Number(it.quantidade || 1),
+          valor: Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0))
+        }))
     };
     const str = JSON.stringify(base);
     let hash = 5381;
@@ -427,9 +445,10 @@ const pesquisaMercadoService = {
         continue;
       }
 
-      if (dataLimiteIso && a.dataResultado && String(a.dataResultado).slice(0, 10) < dataLimiteIso) {
+      const dataRef = a.dataCompra || a.dataResultado;
+      if (dataLimiteIso && dataRef && String(dataRef).slice(0, 10) < dataLimiteIso) {
         a.incluido = false;
-        a.motivoDescarte = "Homologação/resultado anterior ao limite de 12 meses (Art. 5º, I)";
+        a.motivoDescarte = "Contratação anterior ao limite de 12 meses (Art. 5º, I)";
         continue;
       }
 
@@ -528,6 +547,16 @@ const pesquisaMercadoService = {
   _isCodigoCatalogoValido(cod) {
     const s = String(cod || "").trim();
     return /^\d{3,10}$/.test(s);
+  },
+
+  _itemTemCatmat(it, catDemanda = "") {
+    if (!it || typeof it !== "object") return false;
+    if (Boolean(it.fora_catalogo || it.id_item === "CUSTOM")) return false;
+    const catItem = String(it.categoria_item || it.tipo_item || catDemanda || "").toLowerCase();
+    if (catItem.includes("servi")) return false;
+    const cod = String(it.codigo_pesquisa || it.codigo_original || it.codigo || "").trim();
+    if (!cod || cod.toUpperCase().includes("CATMAT")) return false;
+    return this._isCodigoCatalogoValido(cod);
   },
 
   obterUrlProxyOficial() {
@@ -651,6 +680,7 @@ const pesquisaMercadoService = {
       ultimoErroGeral: "",
       consultando: false,
       itens: [],
+      itensIgnoradosSemCatmat: [],
       itemExpandidoIdx: null,
       observacoesMetodologia: "",
       parametros: {
@@ -678,6 +708,44 @@ const pesquisaMercadoService = {
     const salva = await this.carregarPesquisaSalva(demanda.id);
     const hashAtual = this.calcularSnapshotHash(demanda);
 
+    const catDemanda = String(demanda.categoria || "").toLowerCase();
+    const itensDemandaBrutos = Array.isArray(demanda.itens) ? demanda.itens : [];
+    const itensComCatmat = [];
+    const itensIgnorados = [];
+
+    itensDemandaBrutos.forEach((it, idx) => {
+      const codOrig = String(it.codigo || "").trim();
+      if (!this._itemTemCatmat(it, demanda.categoria || "")) {
+        itensIgnorados.push({
+          indice: idx,
+          descricao: String(it.descricao || "Item"),
+          codigo: codOrig || "-"
+        });
+        return;
+      }
+      const vUnitSol = Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0));
+      const qtd = Math.max(1, Number(it.quantidade || 1));
+      itensComCatmat.push({
+        indice: idx,
+        codigo_original: codOrig,
+        codigo_pesquisa: codOrig,
+        tipo_item: "material",
+        codigo_pdm: "",
+        nome_pdm: "",
+        descricao: String(it.descricao || "Item"),
+        unidade: String(it.unidade || "UN"),
+        quantidade: qtd,
+        valor_solicitante: vUnitSol,
+        metodo: "media",
+        consultado_em: null,
+        total_registros_api: 0,
+        erro_consulta: "",
+        amostras: []
+      });
+    });
+
+    this._estado.itensIgnoradosSemCatmat = itensIgnorados;
+
     if (salva && Array.isArray(salva.itens_pesquisa) && salva.itens_pesquisa.length > 0) {
       this._estado.pesquisaId = salva.id || null;
       this._estado.statusPesquisa = salva.status_pesquisa || "Rascunho";
@@ -689,33 +757,37 @@ const pesquisaMercadoService = {
         this._estado.parametros.metodoPadrao = salva.metodo_padrao;
       }
       this._estado.snapshotDivergente = Boolean(salva.demanda_snapshot_hash && salva.demanda_snapshot_hash !== hashAtual);
-      this._estado.itens = salva.itens_pesquisa.map(it => ({ ...it }));
-    } else {
-      const catDemanda = String(demanda.categoria || "").toLowerCase();
-      this._estado.itens = (Array.isArray(demanda.itens) ? demanda.itens : []).map((it, idx) => {
-        const catItem = String(it.categoria_item || catDemanda || "").toLowerCase();
-        const tipoItem = catItem.includes("servi") ? "servico" : "material";
-        const vUnitSol = Number(it.valor_unitario_estimado !== undefined ? it.valor_unitario_estimado : (it.valor_unitario || 0));
-        const qtd = Math.max(1, Number(it.quantidade || 1));
-        const codOrig = String(it.codigo || "").trim();
+
+      const salvosComCatmat = salva.itens_pesquisa.filter(sIt => this._itemTemCatmat(sIt, catDemanda));
+      this._estado.itens = itensComCatmat.map(baseIt => {
+        const salvoMatch = salvosComCatmat.find(sIt =>
+          Number(sIt.indice) === Number(baseIt.indice) &&
+          String(sIt.codigo_pesquisa || sIt.codigo_original || "").trim() === baseIt.codigo_pesquisa
+        ) || salvosComCatmat.find(sIt =>
+          String(sIt.codigo_pesquisa || sIt.codigo_original || "").trim() === baseIt.codigo_pesquisa &&
+          String(sIt.descricao || "").trim() === baseIt.descricao
+        );
+        if (!salvoMatch) {
+          return {
+            ...baseIt,
+            metodo: this._estado.parametros.metodoPadrao || "media"
+          };
+        }
         return {
-          indice: idx,
-          codigo_original: codOrig,
-          codigo_pesquisa: this._isCodigoCatalogoValido(codOrig) ? codOrig : "",
-          tipo_item: tipoItem,
-          codigo_pdm: "",
-          nome_pdm: "",
-          descricao: String(it.descricao || "Item"),
-          unidade: String(it.unidade || "UN"),
-          quantidade: qtd,
-          valor_solicitante: vUnitSol,
-          metodo: "media",
-          consultado_em: null,
-          total_registros_api: 0,
-          erro_consulta: "",
-          amostras: []
+          ...baseIt,
+          ...salvoMatch,
+          indice: baseIt.indice,
+          codigo_original: baseIt.codigo_original,
+          codigo_pesquisa: baseIt.codigo_pesquisa,
+          tipo_item: "material",
+          descricao: baseIt.descricao,
+          unidade: baseIt.unidade,
+          quantidade: baseIt.quantidade,
+          valor_solicitante: baseIt.valor_solicitante
         };
       });
+    } else {
+      this._estado.itens = itensComCatmat;
     }
 
     this.renderizarModal();
@@ -827,7 +899,12 @@ const pesquisaMercadoService = {
     this._sincronizarFiltrosDoDom();
 
     const itens = this._estado.itens;
-    if (!itens || itens.length === 0) return;
+    if (!itens || itens.length === 0) {
+      if (typeof mostrarToast === "function") {
+        mostrarToast("Esta demanda não possui itens com código CATMAT para pesquisa de preços.", "info");
+      }
+      return;
+    }
 
     this._estado.consultando = true;
     this._estado.ultimoErroGeral = "";
@@ -846,7 +923,7 @@ const pesquisaMercadoService = {
         this._atualizarProgresso(`Consultando Painel de Preços: item ${i + 1} de ${itens.length} (${it.descricao.slice(0, 40)})...`, ((i) / itens.length) * 100);
 
         if (!this._isCodigoCatalogoValido(it.codigo_pesquisa)) {
-          it.erro_consulta = "Item sem código CATMAT/CATSER numérico — use 'Buscar Código' ou '+ Cotação Manual'.";
+          it.erro_consulta = "Item sem código CATMAT numérico válido (pesquisa exclusiva para itens com CATMAT).";
           it.consultado_em = new Date().toISOString();
           continue;
         }
@@ -867,6 +944,8 @@ const pesquisaMercadoService = {
           if (params.modalidade) {
             projetados = this._filtrarModalidadeLocal(projetados, params.modalidade);
           }
+
+          projetados = this._ordenarAmostrasPorDataCompraDesc(projetados);
 
           // Preserva cotações manuais eventualmente já inseridas pelo administrador
           const manuaisExistentes = (Array.isArray(it.amostras) ? it.amostras : []).filter(a => a.origem === "manual");
@@ -942,6 +1021,8 @@ const pesquisaMercadoService = {
         projetados = this._filtrarModalidadeLocal(projetados, params.modalidade);
       }
 
+      projetados = this._ordenarAmostrasPorDataCompraDesc(projetados);
+
       const manuaisExistentes = (Array.isArray(it.amostras) ? it.amostras : []).filter(a => a.origem === "manual");
       const apiLimitados = projetados.slice(0, this.MAX_AMOSTRAS_POR_ITEM);
       if (apiLimitados.length > 0 && apiLimitados[0].codigoPdm) {
@@ -1009,11 +1090,12 @@ const pesquisaMercadoService = {
       projetados.forEach(p => {
         p.fonte = `Inciso I - Painel de Preços (PDM ${codigoPdm})`;
       });
+      projetados = this._ordenarAmostrasPorDataCompraDesc(projetados);
 
       const existentes = Array.isArray(it.amostras) ? it.amostras : [];
       const chaves = new Set(existentes.map(a => `${a.idCompra}|${a.numeroItemCompra}|${a.precoUnitario}`));
       const novos = projetados.filter(p => !chaves.has(`${p.idCompra}|${p.numeroItemCompra}|${p.precoUnitario}`));
-      const combinados = [...existentes, ...novos].slice(0, this.MAX_AMOSTRAS_POR_ITEM);
+      const combinados = this._ordenarAmostrasPorDataCompraDesc([...existentes, ...novos]).slice(0, this.MAX_AMOSTRAS_POR_ITEM);
 
       it.amostras = this.aplicarSaneamentoAutomatico(combinados, it.unidade, params.regraOutlier, dataLimiteIso);
       it.total_registros_api = Math.max(Number(it.total_registros_api || 0), Number(respPdm?.totalRegistros || brutos.length || 0));
@@ -1604,9 +1686,6 @@ const pesquisaMercadoService = {
                 <button type="button" class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;" onclick="pesquisaMercadoService.consultarItemUnico(${idx})">
                   Atualizar Item
                 </button>
-                <button type="button" class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.75rem;" onclick="pesquisaMercadoService.abrirModalBuscaCatalogo(${idx})">
-                  Buscar Código CATMAT/CATSER
-                </button>
                 ${it.tipo_item !== "servico" ? `
                   <button type="button" class="btn btn-outline" style="padding: 0.3rem 0.6rem; font-size: 0.75rem; color: #4338ca; border-color: #c7d2fe;" onclick="pesquisaMercadoService.ampliarPorPdm(${idx})">
                     Ampliar por PDM
@@ -1833,12 +1912,19 @@ const pesquisaMercadoService = {
           </select>
         </div>
         <div class="pm-filtro-item" style="justify-content: flex-end;">
-          <button type="button" class="btn btn-primary" ${this._estado.consultando ? "disabled" : ""} onclick="pesquisaMercadoService.executarPesquisaCompleta()" style="width: 100%;">
+          <button type="button" class="btn btn-primary" ${this._estado.consultando || this._estado.itens.length === 0 ? "disabled" : ""} onclick="pesquisaMercadoService.executarPesquisaCompleta()" style="width: 100%;">
             <i data-lucide="search" style="width: 15px; height: 15px;"></i>
             ${this._estado.consultando ? "Consultando..." : "Consultar Painel de Preços"}
           </button>
         </div>
       </div>
+
+      ${Array.isArray(this._estado.itensIgnoradosSemCatmat) && this._estado.itensIgnoradosSemCatmat.length > 0 ? `
+        <div style="background: #fffbeb; border: 1px solid #fde68a; border-left: 4px solid #d97706; color: #92400e; padding: 0.65rem 0.9rem; border-radius: 6px; font-size: 0.8rem; margin-bottom: 0.85rem;">
+          <strong>Pesquisa restrita a itens com CATMAT:</strong> ${this._estado.itensIgnoradosSemCatmat.length} item(ns) desta demanda sem código CATMAT foram desconsiderados automaticamente.
+          Para atribuir um código CATMAT a esses itens antes de pesquisar preços, utilize a função <strong>Sugerir CATMAT</strong> em <em>Detalhes da Demanda</em> ou no <em>Painel de Gestão</em>.
+        </div>
+      ` : ""}
 
       <div id="pmProgressoBox" style="display: ${this._estado.consultando ? "block" : "none"}; margin-bottom: 0.85rem;">
         <div id="pmProgressoTexto" style="font-size: 0.8rem; color: #1e3a8a; font-weight: 600; margin-bottom: 4px;">Iniciando consulta...</div>
@@ -1854,9 +1940,9 @@ const pesquisaMercadoService = {
         </div>
       ` : ""}
 
-      ${this._estado.itens.every(it => !it.consultado_em) && !this._estado.consultando ? `
+      ${this._estado.itens.length > 0 && this._estado.itens.every(it => !it.consultado_em) && !this._estado.consultando ? `
         <div style="background: #eff6ff; border: 1px solid #bfdbfe; color: #1e40af; padding: 0.65rem 0.9rem; border-radius: 6px; font-size: 0.82rem; margin-bottom: 0.85rem;">
-          Clique no botão azul <strong>Consultar Painel de Preços</strong> acima para buscar as contratações públicas de todos os itens desta demanda.
+          Clique no botão azul <strong>Consultar Painel de Preços</strong> acima para buscar as contratações públicas de todos os itens com CATMAT desta demanda.
         </div>
       ` : ""}
 
@@ -1866,27 +1952,34 @@ const pesquisaMercadoService = {
         </div>
       ` : ""}
 
-      <div class="items-table-wrapper" style="margin-top: 0;">
-        <table class="items-table" style="font-size: 0.8rem;">
-          <thead>
-            <tr>
-              <th style="width: 36px; text-align: center;">#</th>
-              <th>Material / Serviço</th>
-              <th style="text-align: right;">Est. Solicitante</th>
-              <th style="text-align: center;">N</th>
-              <th style="text-align: right;">Média</th>
-              <th style="text-align: right;">Mediana</th>
-              <th style="text-align: right;">Menor</th>
-              <th style="text-align: center;">CV%</th>
-              <th>Método / Adotado</th>
-              <th style="text-align: right;">Subtotal / Curadoria</th>
-            </tr>
-          </thead>
-          <tbody>
-            ${linhasHtml}
-          </tbody>
-        </table>
-      </div>
+      ${this._estado.itens.length === 0 ? `
+        <div style="text-align: center; padding: 2rem 1.25rem; background: #f8fafc; border: 1px dashed #cbd5e1; border-radius: 8px; color: #475569; font-size: 0.88rem; line-height: 1.55;">
+          <strong style="color: #1e3a8a; display: block; margin-bottom: 4px;">Nenhum item com código CATMAT válido nesta demanda</strong>
+          A Pesquisa de Preços no Painel de Preços opera exclusivamente sobre materiais com código CATMAT. Utilize <strong>Sugerir CATMAT</strong> nos detalhes da demanda para classificar os itens pendentes.
+        </div>
+      ` : `
+        <div class="items-table-wrapper" style="margin-top: 0;">
+          <table class="items-table" style="font-size: 0.8rem;">
+            <thead>
+              <tr>
+                <th style="width: 36px; text-align: center;">#</th>
+                <th>Material / Serviço</th>
+                <th style="text-align: right;">Est. Solicitante</th>
+                <th style="text-align: center;">N</th>
+                <th style="text-align: right;">Média</th>
+                <th style="text-align: right;">Mediana</th>
+                <th style="text-align: right;">Menor</th>
+                <th style="text-align: center;">CV%</th>
+                <th>Método / Adotado</th>
+                <th style="text-align: right;">Subtotal / Curadoria</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${linhasHtml}
+            </tbody>
+          </table>
+        </div>
+      `}
 
       <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 1rem; margin-top: 1rem; align-items: start;">
         <div>
@@ -1937,6 +2030,14 @@ const pesquisaMercadoService = {
     if (!this._isAdmin() || !this._estado.demanda) return;
     this._sincronizarFiltrosDoDom();
 
+    const itens = Array.isArray(this._estado.itens) ? this._estado.itens : [];
+    if (itens.length === 0) {
+      if (typeof mostrarToast === "function") {
+        mostrarToast("Esta demanda não possui itens com código CATMAT para pesquisa de preços.", "info");
+      }
+      return;
+    }
+
     const d = this._estado.demanda;
     const p = this._estado.parametros || {};
     const sessao = typeof authService !== "undefined" ? authService.obterSessao() : null;
@@ -1951,7 +2052,6 @@ const pesquisaMercadoService = {
       return;
     }
 
-    const itens = Array.isArray(this._estado.itens) ? this._estado.itens : [];
     const anoAtual = new Date().getFullYear();
     const numeroPesquisa = (p.numeroPesquisa && String(p.numeroPesquisa).trim()) || `${d.id}/${anoAtual}`;
     const uasg = (p.uasg && String(p.uasg).trim()) || "153061";
@@ -2003,12 +2103,8 @@ const pesquisaMercadoService = {
 
       const pontoAzul = `<span class="dot-metodo" aria-hidden="true"></span>`;
 
-      // Ordena cópia rasa por data (mais recente primeiro) sem mutar _estado.itens
-      const amostrasOrdenadas = [...amostrasOrig].sort((a, b) => {
-        const da = String((a && (a.dataResultado || a.dataCompra)) || "");
-        const db = String((b && (b.dataResultado || b.dataCompra)) || "");
-        return db.localeCompare(da);
-      });
+      // Ordena cópia rasa por dataCompra (mais recente primeiro), igual ao portal Compras.gov.br, sem mutar _estado.itens
+      const amostrasOrdenadas = this._ordenarAmostrasPorDataCompraDesc(amostrasOrig);
 
       const linhasAmostrasHtml = amostrasOrdenadas.length > 0
         ? amostrasOrdenadas.map((am, aIdx) => {
@@ -2020,7 +2116,7 @@ const pesquisaMercadoService = {
           const unAmostra = (am.nomeUnidadeFornecimento && String(am.nomeUnidadeFornecimento).trim())
             || this._formatarUnidadeExtenso(am.siglaUnidadeFornecimento || it.unidade);
           const precoAmostra = this._formatarMoeda4(am.precoUnitario);
-          const dataAmostra = this._formatarDataBr(am.dataResultado || am.dataCompra);
+          const dataAmostra = this._formatarDataBr(am.dataCompra || am.dataResultado);
           const compoe = am.incluido ? "Sim" : "Não";
 
           return `
@@ -2682,6 +2778,12 @@ const pesquisaMercadoService = {
   exportarPesquisaMercadoCSV() {
     if (!this._isAdmin() || !this._estado.demanda) return;
     this._sincronizarFiltrosDoDom();
+    if (!Array.isArray(this._estado.itens) || this._estado.itens.length === 0) {
+      if (typeof mostrarToast === "function") {
+        mostrarToast("Esta demanda não possui itens com código CATMAT para pesquisa de preços.", "info");
+      }
+      return;
+    }
     const d = this._estado.demanda;
 
     let csv = "\uFEFF";

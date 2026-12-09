@@ -300,6 +300,141 @@ const demandasSupabase = {
   },
 
   /**
+   * Atualiza apenas a lista de itens (e totais derivados) de uma demanda existente,
+   * preservando usuario_id, created_at, status, observacoes_admin e dados do solicitante.
+   * Usa GET + POST ?on_conflict=id (ZERO HTTP PATCH).
+   */
+  async atualizarItens(id, novosItens) {
+    if (!id || !Array.isArray(novosItens)) return { sucesso: false, erro: "Parâmetros inválidos." };
+
+    const supUrl = window.SUPABASE_URL || "https://ctjntgierhsjxuwkiyzz.supabase.co";
+    const supKey = window.SUPABASE_KEY || "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImN0am50Z2llcmhzanh1d2tpeXp6Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3NjkwNDA3NzQsImV4cCI6MjA4NDYxNjc3NH0.NnEUMEQkhJXV2816-h2k1ElhjmkSWJ-mYfnu_hs8CL8";
+
+    const normalizarItensPayload = (itens, categoriaDemanda = "Consumo") => {
+      return itens.map(it => {
+        const qtd = Math.max(1, Math.floor(Number(it.quantidade || 1)));
+        const vUnit = Number(
+          it.valor_unitario !== undefined
+            ? it.valor_unitario
+            : (it.valor_unitario_estimado || 0)
+        );
+        const foraCat = Boolean(it.fora_catalogo || it.id_item === "CUSTOM");
+        const catItem = it.categoria_item || (
+          String(it.elemento || "").trim() === "449052"
+            ? "Permanente"
+            : (categoriaDemanda === "Permanente" || categoriaDemanda === "Serviços" ? categoriaDemanda : "Consumo")
+        );
+        return {
+          id_item: it.id_item !== undefined ? it.id_item : null,
+          codigo: String(it.codigo || "").trim(),
+          descricao: String(it.descricao || ""),
+          elemento: String(it.elemento || ""),
+          desc_elemento: String(it.desc_elemento || ""),
+          subelemento: String(it.subelemento || ""),
+          desc_subelemento: String(it.desc_subelemento || ""),
+          unidade: String(it.unidade || "UN"),
+          categoria_item: catItem,
+          fora_catalogo: foraCat,
+          quantidade: qtd,
+          valor_unitario: vUnit,
+          valor_total: Number((qtd * vUnit).toFixed(2)),
+          prioridade: it.prioridade || "Média",
+          links: it.links || "",
+          justificativa: it.justificativa || "",
+          especificacoes: it.especificacoes || it.observacoes || ""
+        };
+      });
+    };
+
+    const montarRegistroAtualizado = (regAtual) => {
+      const itensNorm = normalizarItensPayload(novosItens, regAtual.categoria || "Consumo");
+      const totalDemanda = Number(
+        itensNorm.reduce((acc, it) => acc + (Number(it.quantidade || 0) * Number(it.valor_unitario || 0)), 0).toFixed(2)
+      );
+      return {
+        ...regAtual,
+        itens: itensNorm,
+        total_itens: itensNorm.length,
+        estimativa_total: totalDemanda,
+        updated_at: new Date().toISOString()
+      };
+    };
+
+    // 1. Tenta REST direto via GET + POST upsert (livre de HTTP PATCH)
+    try {
+      const respGet = await fetch(`${supUrl}/rest/v1/${this.TABELA}?id=eq.${encodeURIComponent(id)}&limit=1`, {
+        headers: {
+          "apikey": supKey,
+          "Authorization": `Bearer ${supKey}`
+        }
+      });
+
+      if (respGet.ok) {
+        const reg = await respGet.json();
+        if (Array.isArray(reg) && reg.length > 0) {
+          const atualizadoObj = montarRegistroAtualizado(reg[0]);
+          const respPost = await fetch(`${supUrl}/rest/v1/${this.TABELA}?on_conflict=id`, {
+            method: "POST",
+            headers: {
+              "apikey": supKey,
+              "Authorization": `Bearer ${supKey}`,
+              "Content-Type": "application/json",
+              "Prefer": "resolution=merge-duplicates,return=representation"
+            },
+            body: JSON.stringify([atualizadoObj])
+          });
+
+          if (respPost.ok) {
+            const txt = await respPost.text();
+            if (!txt) {
+              return { sucesso: true, data: atualizadoObj };
+            }
+            const resJson = JSON.parse(txt);
+            return {
+              sucesso: true,
+              data: Array.isArray(resJson) && resJson.length > 0 ? resJson[0] : atualizadoObj
+            };
+          }
+          const errTxt = await respPost.text().catch(() => "");
+          console.warn("POST upsert em atualizarItens retornou status:", respPost.status, errTxt);
+        }
+      }
+    } catch (e) {
+      console.warn("Falha no REST direto em atualizarItens:", e);
+    }
+
+    // 2. Fallback via SDK SupabaseClient
+    if (!window.supabaseClient) {
+      return { sucesso: false, erro: "Não foi possível conectar ao Supabase." };
+    }
+
+    try {
+      const { data: reg, error: errGet } = await window.supabaseClient
+        .from(this.TABELA)
+        .select("*")
+        .eq("id", id)
+        .limit(1);
+
+      if (!errGet && reg && reg.length > 0) {
+        const atualizadoObj = montarRegistroAtualizado(reg[0]);
+        const { data: upserted, error: errUpsert } = await window.supabaseClient
+          .from(this.TABELA)
+          .upsert([atualizadoObj], { onConflict: "id" })
+          .select();
+
+        if (!errUpsert && Array.isArray(upserted) && upserted.length > 0) {
+          return { sucesso: true, data: upserted[0] };
+        }
+        return { sucesso: false, erro: errUpsert ? errUpsert.message : "Erro ao atualizar itens." };
+      }
+      return { sucesso: false, erro: "Demanda não encontrada no Supabase." };
+    } catch (err) {
+      console.error("Erro ao atualizar itens da demanda:", err);
+      return { sucesso: false, erro: err.message || "Erro inesperado." };
+    }
+  },
+
+  /**
    * Verifica se uma demanda está na Lixeira (soft-delete via status = "Excluída")
    */
   isExcluida(demanda) {
