@@ -48,7 +48,10 @@ const pesquisaMercadoService = {
       esfera: "",
       modalidade: "",
       regraOutlier: "nenhum",
-      metodoPadrao: "media"
+      metodoPadrao: "media",
+      numeroPesquisa: "",
+      uasg: "153061",
+      tituloPesquisa: ""
     }
   },
 
@@ -84,6 +87,104 @@ const pesquisaMercadoService = {
     const d = new Date(s);
     if (!isNaN(d.getTime())) return d.toLocaleDateString("pt-BR");
     return s;
+  },
+
+  _formatarMoeda4(v) {
+    return (Number(v) || 0).toLocaleString("pt-BR", {
+      style: "currency",
+      currency: "BRL",
+      minimumFractionDigits: 4,
+      maximumFractionDigits: 4
+    });
+  },
+
+  _formatarNumero4(v) {
+    return (Number(v) || 0).toLocaleString("pt-BR", {
+      minimumFractionDigits: 4,
+      maximumFractionDigits: 4
+    });
+  },
+
+  _formatarDataHoraEmissao(date = new Date()) {
+    const pad = (n) => String(n).padStart(2, "0");
+    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()} ${pad(date.getHours())}:${pad(date.getMinutes())}`;
+  },
+
+  _extrairIncisoRomano(amostra) {
+    const fonte = String((amostra && amostra.fonte) || "");
+    const m = fonte.match(/Inciso\s+(I{1,3}|IV)\b/i);
+    if (m) return m[1].toUpperCase();
+    return amostra && amostra.origem === "manual" ? "IV" : "I";
+  },
+
+  _formatarUnidadeExtenso(siglaOuNome) {
+    const raw = String(siglaOuNome || "").trim();
+    if (!raw) return "-";
+    const chave = raw
+      .toUpperCase()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "");
+    const mapa = {
+      "UN": "Unidade",
+      "UND": "Unidade",
+      "UNID": "Unidade",
+      "CX": "Caixa",
+      "PCT": "Pacote",
+      "M3": "Metro Cúbico",
+      "M³": "Metro Cúbico",
+      "M2": "Metro Quadrado",
+      "M²": "Metro Quadrado",
+      "M": "Metro",
+      "KG": "Quilograma",
+      "G": "Grama",
+      "L": "Litro",
+      "ML": "Mililitro",
+      "LT": "Lata",
+      "FR": "Frasco",
+      "GL": "Galão",
+      "PT": "Pote",
+      "RO": "Rolo",
+      "RL": "Rolo",
+      "JG": "Jogo",
+      "KIT": "Kit",
+      "PAR": "Par",
+      "TB": "Tubo",
+      "BL": "Bloco",
+      "FD": "Fardo",
+      "BOB": "Bobina",
+      "RESMA": "Resma"
+    };
+    return mapa[chave] || raw;
+  },
+
+  _formatarNomeOrgaoRelatorio(amostra) {
+    if (!amostra) return "-";
+    if (amostra.origem === "manual") {
+      const forn = String(amostra.nomeFornecedor || "Fornecedor").trim();
+      const cnpj = amostra.niFornecedor ? ` (${String(amostra.niFornecedor).trim()})` : "";
+      const tipoFonte = String(amostra.fonte || "").includes("Inciso III")
+        ? "Mídia Especializada"
+        : "Cotação Direta";
+      return `${forn}${cnpj} - ${tipoFonte}`;
+    }
+    const nome = String(amostra.nomeOrgao || amostra.nomeUasg || "ÓRGÃO PÚBLICO").trim();
+    if (/Compras\.gov\.br$/i.test(nome)) return nome;
+    return `${nome} - Compras.gov.br`;
+  },
+
+  _resolverTituloPadrao(d, itens) {
+    const p = this._estado.parametros || {};
+    if (p.tituloPesquisa && String(p.tituloPesquisa).trim()) {
+      return String(p.tituloPesquisa).trim();
+    }
+    const lista = Array.isArray(itens) ? itens : [];
+    if (lista.length === 1 && lista[0].descricao) {
+      const principal = String(lista[0].descricao).split(/[,:]/)[0].trim();
+      return principal.slice(0, 80);
+    }
+    const cat = (d && d.categoria) || "Materiais";
+    const setor = (d && d.setor_solicitante) || (d && d.id ? `Demanda #${d.id}` : "Demanda");
+    return `${cat} — ${setor}`;
   },
 
   _subtrairMesesIso(dataBase, meses) {
@@ -205,19 +306,21 @@ const pesquisaMercadoService = {
 
     let desvioPadrao = 0;
     if (n >= 2) {
-      const variancia = nums.reduce((acc, v) => acc + Math.pow(v - media, 2), 0) / (n - 1);
+      const variancia = nums.reduce((acc, v) => acc + Math.pow(v - media, 2), 0) / n;
       desvioPadrao = Math.sqrt(variancia);
     }
-    const cvPercent = media > 0 ? (desvioPadrao / media) * 100 : 0;
+    const media4 = Number(media.toFixed(4));
+    const dp4 = Number(desvioPadrao.toFixed(4));
+    const cvPercent = media4 > 0 ? Number(((dp4 / media4) * 100).toFixed(4)) : 0;
 
     return {
       n,
-      media: Number(media.toFixed(2)),
-      mediana: Number(mediana.toFixed(2)),
-      menor: Number(menor.toFixed(2)),
-      maior: Number(maior.toFixed(2)),
-      desvioPadrao: Number(desvioPadrao.toFixed(2)),
-      cvPercent: Number(cvPercent.toFixed(1))
+      media: media4,
+      mediana: Number(mediana.toFixed(4)),
+      menor: Number(menor.toFixed(4)),
+      maior: Number(maior.toFixed(4)),
+      desvioPadrao: dp4,
+      cvPercent
     };
   },
 
@@ -413,7 +516,7 @@ const pesquisaMercadoService = {
     return {
       stats,
       metodo,
-      valorAdotado: Number(valorAdotado.toFixed(2)),
+      valorAdotado: Number(valorAdotado.toFixed(4)),
       somenteIncisoI,
       alertaArt6Par6,
       alertaCvAlto,
@@ -558,7 +661,10 @@ const pesquisaMercadoService = {
         esfera: "",
         modalidade: "",
         regraOutlier: "nenhum",
-        metodoPadrao: "media"
+        metodoPadrao: "media",
+        numeroPesquisa: "",
+        uasg: "153061",
+        tituloPesquisa: ""
       }
     };
 
@@ -633,6 +739,9 @@ const pesquisaMercadoService = {
     const modEl = getVal("pmFiltroModalidade");
     const outEl = getVal("pmFiltroOutlier");
     const metEl = getVal("pmFiltroMetodoPadrao");
+    const numEl = getVal("pmNumeroPesquisa");
+    const uasgEl = getVal("pmUasg");
+    const titEl = getVal("pmTituloPesquisa");
     const obsEl = getVal("pmObservacoesMetodologia");
 
     if (mesesEl !== undefined) this._estado.parametros.meses = Number(mesesEl) || 12;
@@ -643,6 +752,9 @@ const pesquisaMercadoService = {
     if (modEl !== undefined) this._estado.parametros.modalidade = modEl;
     if (outEl !== undefined) this._estado.parametros.regraOutlier = outEl;
     if (metEl !== undefined) this._estado.parametros.metodoPadrao = metEl;
+    if (numEl !== undefined) this._estado.parametros.numeroPesquisa = numEl.trim();
+    if (uasgEl !== undefined) this._estado.parametros.uasg = uasgEl.trim();
+    if (titEl !== undefined) this._estado.parametros.tituloPesquisa = titEl.trim();
     if (obsEl !== undefined) this._estado.observacoesMetodologia = obsEl;
   },
 
@@ -1467,7 +1579,7 @@ const pesquisaMercadoService = {
         badges.push(`<span class="pm-badge pm-badge-danger" title="IN 65/2021 Art. 6º § 6º: Em pesquisa exclusiva no Painel de Preços, o valor não pode superar a mediana.">Art. 6º § 6º: Média &gt; Mediana</span>`);
       }
       if (av.alertaCvAlto) {
-        badges.push(`<span class="pm-badge pm-badge-warn" title="IN 65/2021 Art. 6º § 4º: Coeficiente de variação acima de 25%.">CV ${av.stats.cvPercent}% &gt; 25%</span>`);
+        badges.push(`<span class="pm-badge pm-badge-warn" title="IN 65/2021 Art. 6º § 4º: Coeficiente de variação acima de 25%.">CV ${av.stats.cvPercent.toFixed(1)}% &gt; 25%</span>`);
       }
       if (it.consultado_em && av.alertaMenosDe3) {
         badges.push(`<span class="pm-badge pm-badge-warn" title="IN 65/2021 Art. 6º § 5º: Menos de 3 preços válidos exigem justificativa.">N=${av.stats.n} (&lt;3)</span>`);
@@ -1605,7 +1717,7 @@ const pesquisaMercadoService = {
           <td style="text-align: right;">${av.stats.n > 0 ? this._formatarMoeda(av.stats.media) : "-"}</td>
           <td style="text-align: right;">${av.stats.n > 0 ? this._formatarMoeda(av.stats.mediana) : "-"}</td>
           <td style="text-align: right;">${av.stats.n > 0 ? this._formatarMoeda(av.stats.menor) : "-"}</td>
-          <td style="text-align: center;">${av.stats.n >= 2 ? `${av.stats.cvPercent}%` : "-"}</td>
+          <td style="text-align: center;">${av.stats.n >= 2 ? `${av.stats.cvPercent.toFixed(1)}%` : "-"}</td>
           <td>
             <select class="form-control" style="padding: 0.28rem 0.4rem; font-size: 0.76rem; min-width: 96px;" onchange="pesquisaMercadoService.alterarMetodoItem(${idx}, this.value)">
               <option value="media" ${av.metodo === "media" ? "selected" : ""}>Média</option>
@@ -1777,9 +1889,25 @@ const pesquisaMercadoService = {
       </div>
 
       <div style="display: grid; grid-template-columns: 1.5fr 1fr; gap: 1rem; margin-top: 1rem; align-items: start;">
-        <div class="form-group">
-          <label for="pmObservacoesMetodologia">Justificativas Metodológicas e Análise Crítica (IN 65/2021 Art. 3º, VI; Art. 5º § 1º; Art. 6º § 5º)</label>
-          <textarea id="pmObservacoesMetodologia" class="form-control" rows="3" placeholder="Registre aqui justificativas para eventual impossibilidade de uso dos incisos I/II (Art. 5º § 1º), adoção de menos de 3 preços (Art. 6º § 5º), análise da dispersão ou critérios específicos de saneamento (Art. 6º § 3º)...">${this._escapeHtml(this._estado.observacoesMetodologia)}</textarea>
+        <div>
+          <div style="display: grid; grid-template-columns: 1fr 0.8fr 2fr; gap: 0.65rem; margin-bottom: 0.65rem;">
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="pmNumeroPesquisa" style="font-size: 0.76rem;">Número da Pesquisa</label>
+              <input type="text" id="pmNumeroPesquisa" class="form-control" style="padding: 0.35rem 0.55rem; font-size: 0.8rem;" value="${this._escapeHtml(p.numeroPesquisa || `${d.id}/${new Date().getFullYear()}`)}" placeholder="Ex.: ${this._escapeHtml(d.id)}/${new Date().getFullYear()}">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="pmUasg" style="font-size: 0.76rem;">UASG</label>
+              <input type="text" id="pmUasg" class="form-control" style="padding: 0.35rem 0.55rem; font-size: 0.8rem;" value="${this._escapeHtml(p.uasg || "153061")}" placeholder="153061">
+            </div>
+            <div class="form-group" style="margin-bottom: 0;">
+              <label for="pmTituloPesquisa" style="font-size: 0.76rem;">Título da Pesquisa</label>
+              <input type="text" id="pmTituloPesquisa" class="form-control" style="padding: 0.35rem 0.55rem; font-size: 0.8rem;" value="${this._escapeHtml(this._resolverTituloPadrao(d, this._estado.itens))}" placeholder="Título do relatório">
+            </div>
+          </div>
+          <div class="form-group" style="margin-bottom: 0;">
+            <label for="pmObservacoesMetodologia">Observações / Justificativas Metodológicas (IN 65/2021 Art. 3º, VI; Art. 5º § 1º; Art. 6º § 5º)</label>
+            <textarea id="pmObservacoesMetodologia" class="form-control" rows="3" placeholder="Registre aqui observações do relatório, justificativas para eventual impossibilidade de uso dos incisos I/II (Art. 5º § 1º), adoção de menos de 3 preços (Art. 6º § 5º) ou critérios de saneamento (Art. 6º § 3º)...">${this._escapeHtml(this._estado.observacoesMetodologia)}</textarea>
+          </div>
         </div>
         <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 8px; padding: 0.9rem 1.1rem;">
           <div style="display: flex; justify-content: space-between; font-size: 0.82rem; color: #475569; margin-bottom: 6px;">
@@ -1810,14 +1938,12 @@ const pesquisaMercadoService = {
     this._sincronizarFiltrosDoDom();
 
     const d = this._estado.demanda;
-    const p = this._estado.parametros;
+    const p = this._estado.parametros || {};
     const sessao = typeof authService !== "undefined" ? authService.obterSessao() : null;
-    const agenteNome = (sessao && sessao.nome) || "Administrador";
-    const agenteSiape = (sessao && sessao.siape) || "-";
-    const agenteEmail = (sessao && sessao.email) || "-";
+    const agenteNome = ((sessao && sessao.nome) || "Administrador").trim();
     const esc = (v) => this._escapeHtml(v);
 
-    const printWindow = window.open("", "_blank", "width=1100,height=850");
+    const printWindow = window.open("", "_blank", "width=900,height=950");
     if (!printWindow) {
       if (typeof mostrarToast === "function") {
         mostrarToast("Permita pop-ups no navegador para gerar o relatório PDF.", "error");
@@ -1825,204 +1951,723 @@ const pesquisaMercadoService = {
       return;
     }
 
-    let totalSolicitante = 0;
+    const itens = Array.isArray(this._estado.itens) ? this._estado.itens : [];
+    const anoAtual = new Date().getFullYear();
+    const numeroPesquisa = (p.numeroPesquisa && String(p.numeroPesquisa).trim()) || `${d.id}/${anoAtual}`;
+    const uasg = (p.uasg && String(p.uasg).trim()) || "153061";
+    const statusPesquisa = this._estado.statusPesquisa || "Rascunho";
+    const tituloPesquisa = this._resolverTituloPadrao(d, itens);
+    const observacoesTxt = (this._estado.observacoesMetodologia && String(this._estado.observacoesMetodologia).trim())
+      || (d.justificativa && String(d.justificativa).trim())
+      || "-";
+    const emitidoEm = this._formatarDataHoraEmissao(new Date());
+
     let totalPesquisado = 0;
-    const fontesUsadas = new Set(["Painel de Preços / Compras.gov.br (IN SEGES/ME nº 65/2021, Art. 5º, I)"]);
-    const justificativasDescarte = [];
-    const justificativasFornecedor = [];
+    let itensComAmostrasValidas = 0;
 
-    const resumoLinhas = this._estado.itens.map((it, idx) => {
+    const periodoTexto = Number(p.meses) === 12
+      ? "Período: 12 Meses"
+      : (Number(p.meses) === 6
+        ? "Período: 6 Meses"
+        : `Período: ${this._formatarDataBr(p.dataInicio)} a ${this._formatarDataBr(p.dataFim)}`);
+
+    const filtrosExtras = [];
+    if (p.estado) filtrosExtras.push(`UF: ${p.estado}`);
+    if (p.esfera) {
+      const esferaMap = { F: "Federal", E: "Estadual", M: "Municipal" };
+      filtrosExtras.push(`Esfera: ${esferaMap[p.esfera] || p.esfera}`);
+    }
+    if (p.modalidade) {
+      filtrosExtras.push(`Modalidade: ${this.MODALIDADES_MAP[p.modalidade] || p.modalidade}`);
+    }
+
+    const blocosItensHtml = itens.map((it, idx) => {
       const av = this.avaliarConformidadeItem(it);
-      const subSol = it.quantidade * Number(it.valor_solicitante || 0);
-      const subPesq = it.quantidade * av.valorAdotado;
-      totalSolicitante += subSol;
+      const subPesq = Number(it.quantidade || 0) * av.valorAdotado;
       totalPesquisado += subPesq;
+      if (av.stats.n > 0) itensComAmostrasValidas++;
 
-      (it.amostras || []).forEach(am => {
-        if (am.fonte) fontesUsadas.add(am.fonte);
-        if (!am.incluido) {
-          justificativasDescarte.push({
-            item: `#${idx + 1} (${it.descricao})`,
-            compra: am.idCompra || am.nomeFornecedor || "-",
-            preco: this._formatarMoeda(am.precoUnitario),
-            motivo: am.motivoDescarte || "Desconsiderado na análise crítica"
-          });
-        }
-        if (am.incluido && am.origem === "manual" && am.justificativaEscolha) {
-          justificativasFornecedor.push({
-            item: `#${idx + 1} (${it.descricao})`,
-            fornecedor: `${am.nomeFornecedor}${am.niFornecedor ? " (" + am.niFornecedor + ")" : ""}`,
-            justificativa: am.justificativaEscolha
-          });
-        }
+      const cod = String(it.codigo_pesquisa || it.codigo_original || "").trim();
+      const descricaoCompleta = cod ? `${cod} - ${it.descricao || ""}` : (it.descricao || "-");
+
+      const amostrasOrig = Array.isArray(it.amostras) ? it.amostras : [];
+      const amostraMesmaUnidade = amostrasOrig.find(a =>
+        a && a.nomeUnidadeFornecimento && this.normalizarUnidade(a.siglaUnidadeFornecimento) === this.normalizarUnidade(it.unidade)
+      ) || amostrasOrig.find(a => a && a.nomeUnidadeFornecimento);
+      const unidadeItemExtenso = (amostraMesmaUnidade && amostraMesmaUnidade.nomeUnidadeFornecimento)
+        || this._formatarUnidadeExtenso(it.unidade);
+
+      const metodoLabel = av.metodo === "mediana"
+        ? "Mediana"
+        : (av.metodo === "menor" ? "Menor Preço" : "Média");
+
+      const pontoAzul = `<span class="dot-metodo" aria-hidden="true"></span>`;
+
+      // Ordena cópia rasa por data (mais recente primeiro) sem mutar _estado.itens
+      const amostrasOrdenadas = [...amostrasOrig].sort((a, b) => {
+        const da = String((a && (a.dataResultado || a.dataCompra)) || "");
+        const db = String((b && (b.dataResultado || b.dataCompra)) || "");
+        return db.localeCompare(da);
       });
 
-      const metodoLabel = av.metodo === "mediana" ? "Mediana" : (av.metodo === "menor" ? "Menor Preço" : "Média");
+      const linhasAmostrasHtml = amostrasOrdenadas.length > 0
+        ? amostrasOrdenadas.map((am, aIdx) => {
+          const inciso = this._extrairIncisoRomano(am);
+          const nomeOrgao = this._formatarNomeOrgaoRelatorio(am);
+          const qtdAmostra = am.quantidade !== undefined && am.quantidade !== null && am.quantidade !== ""
+            ? String(am.quantidade)
+            : "-";
+          const unAmostra = (am.nomeUnidadeFornecimento && String(am.nomeUnidadeFornecimento).trim())
+            || this._formatarUnidadeExtenso(am.siglaUnidadeFornecimento || it.unidade);
+          const precoAmostra = this._formatarMoeda4(am.precoUnitario);
+          const dataAmostra = this._formatarDataBr(am.dataResultado || am.dataCompra);
+          const compoe = am.incluido ? "Sim" : "Não";
+
+          return `
+            <tr>
+              <td class="col-num">${aIdx + 1}</td>
+              <td class="col-inciso">${esc(inciso)}</td>
+              <td class="col-nome">${esc(nomeOrgao)}</td>
+              <td class="col-qtd">${esc(qtdAmostra)}</td>
+              <td class="col-un">${esc(unAmostra)}</td>
+              <td class="col-preco">${esc(precoAmostra)}</td>
+              <td class="col-data">${esc(dataAmostra)}</td>
+              <td class="col-compoe">${compoe}</td>
+            </tr>
+          `;
+        }).join("")
+        : `
+          <tr>
+            <td colspan="8" style="text-align: center; padding: 12px 6px; color: #555555;">Nenhuma amostra registrada para este item.</td>
+          </tr>
+        `;
+
       return `
-        <tr>
-          <td style="text-align: center;">${idx + 1}</td>
-          <td>${esc(it.codigo_pesquisa || it.codigo_original || "-")}</td>
-          <td>${esc(it.descricao)}</td>
-          <td style="text-align: center;">${esc(it.unidade)}</td>
-          <td style="text-align: center;">${it.quantidade}</td>
-          <td style="text-align: center;">${av.stats.n}</td>
-          <td style="text-align: right;">${av.stats.n > 0 ? this._formatarMoeda(av.stats.media) : "-"}</td>
-          <td style="text-align: right;">${av.stats.n > 0 ? this._formatarMoeda(av.stats.mediana) : "-"}</td>
-          <td style="text-align: right;">${av.stats.n > 0 ? this._formatarMoeda(av.stats.menor) : "-"}</td>
-          <td style="text-align: center;">${av.stats.n >= 2 ? av.stats.cvPercent + "%" : "-"}</td>
-          <td style="text-align: center;">${metodoLabel}</td>
-          <td style="text-align: right; font-weight: 700;">${this._formatarMoeda(av.valorAdotado)}</td>
-          <td style="text-align: right; font-weight: 700;">${this._formatarMoeda(subPesq)}</td>
-        </tr>
+        <div class="item-bloco">
+          <div class="item-subtitulo">Item: ${idx + 1}</div>
+
+          <div class="card-consolidacao">
+            <div class="card-topo-grid">
+              <div>
+                <div class="card-label">Descrição do item</div>
+                <div class="card-desc-val">${esc(descricaoCompleta)}</div>
+              </div>
+              <div>
+                <div class="card-label">Unidade de Fornecimento</div>
+                <div class="card-val">${esc(unidadeItemExtenso)}</div>
+              </div>
+              <div>
+                <div class="card-label">Quantidade</div>
+                <div class="card-val">${esc(it.quantidade)}</div>
+              </div>
+            </div>
+
+            <div class="consolidacao-titulo">Consolidação dos preços cotados</div>
+
+            <div class="consolidacao-grid">
+              <div>
+                <div class="metric-label">${av.metodo === "menor" ? pontoAzul : ""}Menor Preço</div>
+                <div class="metric-val">${av.stats.n > 0 ? esc(this._formatarMoeda4(av.stats.menor)) : "R$ 0,0000"}</div>
+              </div>
+              <div>
+                <div class="metric-label">${av.metodo === "media" ? pontoAzul : ""}Média</div>
+                <div class="metric-val">${av.stats.n > 0 ? esc(this._formatarMoeda4(av.stats.media)) : "R$ 0,0000"}</div>
+              </div>
+              <div>
+                <div class="metric-label">${av.metodo === "mediana" ? pontoAzul : ""}Mediana</div>
+                <div class="metric-val">${av.stats.n > 0 ? esc(this._formatarMoeda4(av.stats.mediana)) : "R$ 0,0000"}</div>
+              </div>
+              <div class="stats-direita">
+                <div><span class="stat-blue">Coeficiente de Variação:</span> ${av.stats.n >= 2 ? esc(this._formatarNumero4(av.stats.cvPercent)) + "%" : "0,0000%"}</div>
+                <div><span class="stat-blue">Desvio Padrão:</span> ${av.stats.n >= 2 ? esc(this._formatarNumero4(av.stats.desvioPadrao)) : "0,0000"}</div>
+                <div><span class="stat-blue">Maior Preço:</span> ${av.stats.n > 0 ? esc(this._formatarMoeda4(av.stats.maior)) : "R$ 0,0000"}</div>
+              </div>
+            </div>
+
+            <div class="metodo-adotado">
+              <strong>Método de cálculo adotado:</strong> ${esc(metodoLabel)}
+            </div>
+          </div>
+
+          <div class="filtro-aplicado-box">
+            <div class="filtro-titulo">Filtro Aplicado</div>
+            <div class="filtro-detalhe">${esc(periodoTexto)}${filtrosExtras.length > 0 ? " &nbsp;&bull;&nbsp; " + esc(filtrosExtras.join("  •  ")) : ""}</div>
+          </div>
+
+          <table class="tabela-amostras">
+            <thead>
+              <tr>
+                <th class="col-num">Nº</th>
+                <th class="col-inciso">Inciso</th>
+                <th class="col-nome">Nome</th>
+                <th class="col-qtd">Quantidade</th>
+                <th class="col-un">Unidade</th>
+                <th class="col-preco">Preço unitário</th>
+                <th class="col-data">Data</th>
+                <th class="col-compoe">Compõe</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${linhasAmostrasHtml}
+            </tbody>
+          </table>
+        </div>
       `;
     }).join("");
 
-    const serieLinhas = [];
-    this._estado.itens.forEach((it, idx) => {
-      (it.amostras || []).forEach(am => {
-        serieLinhas.push(`
-          <tr style="${am.incluido ? "" : "background: #fef2f2; color: #7f1d1d;"}">
-            <td style="text-align: center;">${idx + 1}</td>
-            <td>${esc(am.fonte)}</td>
-            <td>${esc(am.nomeOrgao || am.nomeUasg || "-")} ${am.estado ? "(" + esc(am.estado) + ")" : ""}</td>
-            <td>${esc(am.idCompra || "-")} / ${esc(am.modalidadeNome || "-")}</td>
-            <td>${this._formatarDataBr(am.dataCompra)} | ${this._formatarDataBr(am.dataResultado)}</td>
-            <td>${esc(am.nomeFornecedor || "-")} ${am.niFornecedor ? "(" + esc(am.niFornecedor) + ")" : ""}</td>
-            <td>${esc(this._formatarUnidadeCapacidade(am))}</td>
-            <td style="text-align: right;">${this._formatarMoeda(am.precoUnitario)}</td>
-            <td>${am.incluido ? "Incluído" : "Descartado: " + esc(am.motivoDescarte)}</td>
-          </tr>
-        `);
-      });
-    });
+    const totalItensCotados = itensComAmostrasValidas > 0 ? itensComAmostrasValidas : itens.length;
 
     const docHtml = `<!DOCTYPE html>
 <html lang="pt-BR">
 <head>
   <meta charset="UTF-8">
-  <title>Relatório de Pesquisa de Preços — Demanda #${esc(d.id)}</title>
+  <title>Relatório de pesquisa de preço — Pesquisa ${esc(numeroPesquisa)}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link rel="stylesheet" href="https://cdngovbr-ds.estaleiro.serpro.gov.br/design-system/fonts/rawline/css/rawline.css">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Raleway:wght@300;400;500;600;700&display=swap">
   <style>
-    @page { size: A4 landscape; margin: 12mm; }
-    body { font-family: Arial, Helvetica, sans-serif; color: #0f172a; font-size: 10.5px; line-height: 1.4; }
-    .hdr { text-align: center; border-bottom: 2px solid #1e3a8a; padding-bottom: 8px; margin-bottom: 12px; }
-    .hdr h1 { font-size: 14px; color: #1e3a8a; margin: 2px 0; }
-    .hdr p { font-size: 10px; color: #475569; margin: 0; }
-    h2 { font-size: 11px; color: #1e3a8a; background: #eff6ff; border-left: 3px solid #1e3a8a; padding: 4px 8px; margin: 12px 0 6px; text-transform: uppercase; }
-    table { width: 100%; border-collapse: collapse; margin-bottom: 10px; font-size: 9.5px; }
-    th, td { border: 1px solid #cbd5e1; padding: 4px 5px; vertical-align: top; }
-    th { background: #f1f5f9; font-weight: 700; text-align: left; }
-    .box { border: 1px solid #cbd5e1; padding: 8px; border-radius: 4px; background: #fafafa; margin-bottom: 8px; }
-    .sigs { display: grid; grid-template-columns: 1fr 1fr; gap: 36px; margin-top: 26px; }
-    .sig { border-top: 1px solid #334155; padding-top: 5px; text-align: center; font-size: 10px; }
-    @media print { .no-print { display: none !important; } }
+    @page {
+      size: A4 portrait;
+      margin: 10mm 10mm 14mm 10mm;
+      @top-left { content: none; }
+      @top-center { content: none; }
+      @top-right { content: none; }
+      @bottom-left { content: none; }
+      @bottom-center { content: none; }
+      @bottom-right {
+        content: counter(page) " de " counter(pages);
+        font-family: 'Rawline', 'Raleway', 'Segoe UI', Arial, sans-serif;
+        font-size: 8.5pt;
+        color: #333333;
+      }
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #e5e7eb;
+      color: #111111;
+      font-family: 'Rawline', 'Raleway', 'Segoe UI', Arial, sans-serif;
+      font-variant-numeric: lining-nums;
+      font-size: 9pt;
+      line-height: 1.38;
+    }
+
+    .toolbar-print {
+      position: sticky;
+      top: 0;
+      z-index: 50;
+      background: #1e293b;
+      color: #f8fafc;
+      padding: 10px 18px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 12px;
+      box-shadow: 0 2px 6px rgba(0, 0, 0, 0.2);
+    }
+
+    .toolbar-print button {
+      background: #1351B4;
+      color: #ffffff;
+      border: none;
+      border-radius: 4px;
+      padding: 8px 16px;
+      font-weight: 600;
+      cursor: pointer;
+      font-size: 13px;
+    }
+
+    .toolbar-print button:hover {
+      background: #0c3d8a;
+    }
+
+    .folha-a4 {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 18px auto 28px auto;
+      background: #ffffff;
+      padding: 10mm 10mm 14mm 10mm;
+      box-shadow: 0 4px 18px rgba(0, 0, 0, 0.15);
+    }
+
+    /* Cabeçalho institucional */
+    .topo-marca {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding-bottom: 10px;
+      border-bottom: 2.5px solid #1351B4;
+      margin-bottom: 16px;
+    }
+
+    .marca-esquerda {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .marca-wordmark {
+      font-size: 15.5pt;
+      font-weight: 600;
+      color: #1351B4;
+      letter-spacing: -0.015em;
+      line-height: 1.1;
+    }
+
+    .marca-fonte {
+      font-size: 7.8pt;
+      color: #555555;
+      font-weight: 500;
+      text-align: right;
+    }
+
+    /* Títulos principais */
+    .titulo-relatorio {
+      font-size: 20pt;
+      font-weight: 400;
+      color: #111111;
+      margin: 0 0 4px 0;
+      line-height: 1.15;
+    }
+
+    .subtitulo-relatorio {
+      font-size: 12.5pt;
+      font-weight: 400;
+      color: #333333;
+      margin: 0 0 14px 0;
+    }
+
+    .data-emissao {
+      font-size: 8.5pt;
+      font-weight: 700;
+      color: #111111;
+      margin: 0 0 8px 0;
+    }
+
+    .regra-escura {
+      border: none;
+      border-top: 2px solid #222222;
+      margin: 0 0 12px 0;
+    }
+
+    .secao-titulo {
+      font-size: 14pt;
+      font-weight: 600;
+      color: #111111;
+      margin: 0 0 12px 0;
+    }
+
+    /* Informações básicas */
+    .info-basica-wrap {
+      padding-left: 14px;
+      margin-bottom: 14px;
+    }
+
+    .info-grid-4 {
+      display: grid;
+      grid-template-columns: 1.3fr 0.7fr 0.9fr 2.2fr;
+      gap: 12px;
+      margin-bottom: 12px;
+    }
+
+    .info-campo-label {
+      font-size: 9pt;
+      font-weight: 700;
+      color: #111111;
+      margin-bottom: 3px;
+    }
+
+    .info-campo-valor {
+      font-size: 8.5pt;
+      font-weight: 400;
+      color: #111111;
+    }
+
+    .info-linha {
+      font-size: 8.5pt;
+      color: #111111;
+      margin-bottom: 10px;
+      line-height: 1.4;
+    }
+
+    .info-linha strong {
+      font-size: 9pt;
+      font-weight: 700;
+    }
+
+    .info-totais {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 48px;
+      font-size: 9pt;
+      color: #111111;
+      margin-top: 2px;
+      margin-bottom: 4px;
+    }
+
+    .info-totais strong {
+      font-weight: 700;
+    }
+
+    /* Itens cotados */
+    .item-bloco {
+      margin-bottom: 18px;
+    }
+
+    .item-subtitulo {
+      font-size: 12pt;
+      font-weight: 400;
+      color: #111111;
+      margin: 4px 0 10px 0;
+    }
+
+    .card-consolidacao {
+      background: #EDEDED;
+      padding: 16px 18px 14px 18px;
+      margin-bottom: 10px;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .card-topo-grid {
+      display: grid;
+      grid-template-columns: 2.8fr 1.3fr 0.9fr;
+      gap: 18px;
+      margin-bottom: 20px;
+      align-items: start;
+    }
+
+    .card-label {
+      font-size: 9.5pt;
+      font-weight: 700;
+      color: #111111;
+      margin-bottom: 6px;
+    }
+
+    .card-desc-val {
+      font-size: 8.3pt;
+      color: #111111;
+      line-height: 1.35;
+    }
+
+    .card-val {
+      font-size: 8.5pt;
+      color: #111111;
+    }
+
+    .consolidacao-titulo {
+      font-size: 9.5pt;
+      font-weight: 700;
+      color: #111111;
+      margin-bottom: 10px;
+    }
+
+    .consolidacao-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr 1fr 1.65fr;
+      gap: 10px;
+      align-items: start;
+      margin-bottom: 12px;
+    }
+
+    .metric-label {
+      font-size: 8.5pt;
+      color: #2670E8;
+      margin-bottom: 5px;
+      display: flex;
+      align-items: center;
+      gap: 5px;
+    }
+
+    .dot-metodo {
+      display: inline-block;
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: #155BCB;
+      flex-shrink: 0;
+    }
+
+    .metric-val {
+      font-size: 8.8pt;
+      color: #111111;
+      font-weight: 400;
+    }
+
+    .stats-direita {
+      font-size: 8.2pt;
+      color: #111111;
+      line-height: 1.5;
+    }
+
+    .stat-blue {
+      color: #2670E8;
+    }
+
+    .metodo-adotado {
+      font-size: 8.5pt;
+      color: #111111;
+    }
+
+    .metodo-adotado strong {
+      font-weight: 700;
+    }
+
+    /* Filtro aplicado */
+    .filtro-aplicado-box {
+      margin-left: 28px;
+      margin-top: 8px;
+      margin-bottom: 6px;
+    }
+
+    .filtro-titulo {
+      font-size: 9pt;
+      font-weight: 400;
+      color: #111111;
+      margin-bottom: 2px;
+    }
+
+    .filtro-detalhe {
+      font-size: 7.5pt;
+      font-weight: 700;
+      color: #111111;
+    }
+
+    /* Tabela de amostras sem bordas */
+    .tabela-amostras {
+      width: 100%;
+      border-collapse: collapse;
+      border: none;
+      margin-bottom: 12px;
+      font-size: 8pt;
+      color: #111111;
+    }
+
+    .tabela-amostras thead {
+      display: table-row-group;
+    }
+
+    .tabela-amostras thead tr {
+      background: #E8F0F8;
+    }
+
+    .tabela-amostras th {
+      color: #1351B4;
+      font-size: 8.5pt;
+      font-weight: 700;
+      padding: 6px 4px;
+      border: none;
+      text-align: left;
+      white-space: nowrap;
+    }
+
+    .tabela-amostras tbody tr {
+      background: #ffffff;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .tabela-amostras td {
+      padding: 4px 4px;
+      border: none;
+      vertical-align: middle;
+      line-height: 1.28;
+    }
+
+    .tabela-amostras .col-num { width: 5%; text-align: center; }
+    .tabela-amostras .col-inciso { width: 7%; text-align: center; }
+    .tabela-amostras .col-nome { width: 30%; text-align: left; }
+    .tabela-amostras .col-qtd { width: 10%; text-align: right; }
+    .tabela-amostras .col-un { width: 15%; text-align: left; padding-left: 8px; }
+    .tabela-amostras .col-preco { width: 14%; text-align: right; white-space: nowrap; }
+    .tabela-amostras .col-data { width: 11%; text-align: center; white-space: nowrap; }
+    .tabela-amostras .col-compoe { width: 8%; text-align: center; }
+
+    /* Legenda e Memória de cálculo */
+    .legenda-wrap {
+      margin-top: 8px;
+      margin-bottom: 10px;
+      font-size: 8pt;
+      color: #111111;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .legenda-titulo {
+      font-size: 8.5pt;
+      font-weight: 700;
+      margin-bottom: 4px;
+    }
+
+    .legenda-item {
+      display: flex;
+      align-items: center;
+      gap: 5px;
+      margin-bottom: 2px;
+    }
+
+    .legenda-info-i {
+      display: inline-block;
+      width: 12px;
+      text-align: center;
+      font-weight: 700;
+      font-size: 9.5pt;
+      font-family: Georgia, 'Times New Roman', serif;
+      color: #111111;
+    }
+
+    .memoria-wrap {
+      font-size: 8.5pt;
+      color: #111111;
+      line-height: 1.5;
+      break-inside: avoid;
+      page-break-inside: avoid;
+    }
+
+    .memoria-wrap p {
+      margin: 0 0 3px 0;
+    }
+
+    .formula-svg {
+      margin: 3px 0 6px 0;
+    }
+
+    @media print {
+      html, body {
+        background: #ffffff !important;
+      }
+      .toolbar-print {
+        display: none !important;
+      }
+      .folha-a4 {
+        width: auto;
+        min-height: auto;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
+    }
   </style>
 </head>
 <body>
-  <div class="no-print" style="margin-bottom: 10px; text-align: right;">
-    <button onclick="window.print()" style="padding: 8px 14px; background: #1e3a8a; color: white; border: none; border-radius: 5px; cursor: pointer; font-weight: 700;">Imprimir / Salvar PDF</button>
+  <div class="toolbar-print no-print">
+    <span><strong>Dica:</strong> Na janela de impressão, selecione <strong>Salvar como PDF</strong>, papel <strong>A4</strong> (Retrato) e marque <strong>Gráficos de segundo plano</strong>.</span>
+    <button type="button" onclick="window.print()">Imprimir / Salvar PDF</button>
   </div>
 
-  <div class="hdr">
-    <p>UNIVERSIDADE FEDERAL DE JUIZ DE FORA (UFJF) &bull; INSTITUTO DE ARTES E DESIGN (IAD)</p>
-    <h1>RELATÓRIO E MAPA COMPARATIVO DE PESQUISA DE PREÇOS (IN SEGES/ME Nº 65/2021)</h1>
-    <p>Documento de Pesquisa de Mercado vinculada à Demanda DFD nº #${esc(d.id)} &bull; Emitido em ${new Date().toLocaleDateString("pt-BR")} às ${new Date().toLocaleTimeString("pt-BR")}</p>
-  </div>
-
-  <h2>I. Descrição do Objeto e Identificação da Demanda (Art. 3º, I)</h2>
-  <div class="box">
-    <strong>Demanda nº:</strong> #${esc(d.id)} &bull; <strong>Setor Requisitante:</strong> ${esc(d.setor_solicitante)} &bull;
-    <strong>Solicitante:</strong> ${esc(d.nome_solicitante)} (SIAPE ${esc(d.siape)}) &bull; <strong>Categoria:</strong> ${esc(d.categoria || "Consumo")}<br>
-    <strong>Justificativa da Demanda:</strong> ${esc(d.justificativa || "-")}
-  </div>
-
-  <h2>II. Agente Responsável pela Pesquisa (Art. 3º, II)</h2>
-  <div class="box">
-    <strong>Nome:</strong> ${esc(agenteNome)} &bull; <strong>SIAPE:</strong> ${esc(agenteSiape)} &bull; <strong>E-mail:</strong> ${esc(agenteEmail)} &bull; <strong>Status:</strong> ${esc(this._estado.statusPesquisa)}
-  </div>
-
-  <h2>III. Caracterização das Fontes Consultadas e Parâmetros Aplicados (Art. 3º, III)</h2>
-  <div class="box">
-    <strong>Fontes utilizadas:</strong> ${Array.from(fontesUsadas).map(esc).join("; ")}<br>
-    <strong>Filtros aplicados:</strong> Período ${this._formatarDataBr(p.dataInicio)} a ${this._formatarDataBr(p.dataFim)} &bull;
-    UF: ${esc(p.estado || "Brasil")} &bull; Esfera: ${esc(p.esfera || "Todas")} &bull;
-    Modalidade: ${esc(p.modalidade ? (this.MODALIDADES_MAP[p.modalidade] || p.modalidade) : "Todas")} &bull;
-    Saneamento automático: ${esc(p.regraOutlier)}
-  </div>
-
-  <h2>V e VII. Método Estatístico Aplicado e Memória de Cálculo do Valor Estimado (Art. 3º, V e VII)</h2>
-  <table>
-    <thead>
-      <tr>
-        <th style="text-align: center;">#</th>
-        <th>Cód. Catálogo</th>
-        <th>Descrição do Item</th>
-        <th style="text-align: center;">Unid.</th>
-        <th style="text-align: center;">Qtd</th>
-        <th style="text-align: center;">N</th>
-        <th style="text-align: right;">Média</th>
-        <th style="text-align: right;">Mediana</th>
-        <th style="text-align: right;">Menor</th>
-        <th style="text-align: center;">CV%</th>
-        <th style="text-align: center;">Método</th>
-        <th style="text-align: right;">Valor Unit. Adotado</th>
-        <th style="text-align: right;">Total Pesquisado</th>
-      </tr>
-    </thead>
-    <tbody>${resumoLinhas}</tbody>
-    <tfoot>
-      <tr>
-        <th colspan="11" style="text-align: right;">TOTAL ESTIMADO DA PESQUISA DE MERCADO (Ref. inicial do solicitante: ${this._formatarMoeda(totalSolicitante)})</th>
-        <th colspan="2" style="text-align: right; color: #1e3a8a; font-size: 11px;">${this._formatarMoeda(totalPesquisado)}</th>
-      </tr>
-    </tfoot>
-  </table>
-
-  <h2>IV. Série de Preços Coletados (Art. 3º, IV)</h2>
-  <table>
-    <thead>
-      <tr>
-        <th style="text-align: center;">Item</th>
-        <th>Fonte (Inciso IN 65/2021)</th>
-        <th>Órgão / UASG / UF</th>
-        <th>Compra / Modalidade</th>
-        <th>Data Compra | Resultado</th>
-        <th>Fornecedor / CNPJ</th>
-        <th>Unid. / Capacidade</th>
-        <th style="text-align: right;">Preço Unit.</th>
-        <th>Situação</th>
-      </tr>
-    </thead>
-    <tbody>${serieLinhas.length > 0 ? serieLinhas.join("") : `<tr><td colspan="9" style="text-align: center;">Nenhuma amostra registrada.</td></tr>`}</tbody>
-  </table>
-
-  <h2>VI. Justificativas Metodológicas e Critérios de Desconsideração de Preços (Art. 3º, VI; Art. 5º § 1º; Art. 6º §§ 3º e 5º)</h2>
-  <div class="box">
-    <strong>Observações do Agente Responsável:</strong> ${esc(this._estado.observacoesMetodologia || "Pesquisa conduzida prioritariamente no Painel de Preços (Inciso I), aplicando análise crítica quanto à compatibilidade de unidade/embalagem e dispersão estatística conforme IN SEGES/ME nº 65/2021.")}
-    ${justificativasDescarte.length > 0 ? `
-      <div style="margin-top: 6px;"><strong>Registros desconsiderados (${justificativasDescarte.length}):</strong>
-        <ul style="margin: 3px 0 0 18px;">
-          ${justificativasDescarte.map(j => `<li>${esc(j.item)} — ${esc(j.compra)} (${esc(j.preco)}): ${esc(j.motivo)}</li>`).join("")}
-        </ul>
+  <div class="folha-a4">
+    <header class="topo-marca">
+      <div class="marca-esquerda">
+        <svg width="32" height="30" viewBox="0 0 36 34" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M18 2C9.716 2 3 8.716 3 17C3 25.284 9.716 32 18 32C24.476 32 30.002 27.893 32.11 22.14H25.78C24.084 24.996 21.24 26.8 18 26.8C12.588 26.8 8.2 22.412 8.2 17C8.2 11.588 12.588 7.2 18 7.2C22.45 7.2 26.204 10.17 27.405 14.24H18.4V19.1H32.85C32.95 18.41 33 17.71 33 17C33 8.716 26.284 2 18 2Z" fill="#1351B4"/>
+          <path d="M18.2 12.4L24.8 19.0L21.5 22.3L14.9 15.7L18.2 12.4Z" fill="#1351B4"/>
+        </svg>
+        <div class="marca-wordmark">Pesquisa de Preços &middot; IAD/UFJF</div>
       </div>
-    ` : ""}
-  </div>
+      <div class="marca-fonte">Fonte: Dados Abertos Compras.gov.br</div>
+    </header>
 
-  <h2>VIII. Justificativa da Escolha de Fornecedores (Art. 3º, VIII)</h2>
-  <div class="box">
-    ${justificativasFornecedor.length > 0
-      ? `<ul style="margin: 0 0 0 18px;">${justificativasFornecedor.map(j => `<li><strong>${esc(j.item)}</strong> — ${esc(j.fornecedor)}: ${esc(j.justificativa)}</li>`).join("")}</ul>`
-      : "Não aplicável — pesquisa composta exclusivamente por contratações públicas (Inciso I) e/ou mídia especializada (Inciso III), sem cotações diretas com fornecedores (Inciso IV)."
-    }
-  </div>
+    <h1 class="titulo-relatorio">Relatório de pesquisa de preço</h1>
+    <div class="subtitulo-relatorio">Relatório Resumido</div>
+    <div class="data-emissao">Relatório emitido em ${esc(emitidoEm)}</div>
+    <hr class="regra-escura">
 
-  <div class="sigs">
-    <div class="sig">
-      <strong>${esc(agenteNome)}</strong><br>
-      Agente Responsável pela Pesquisa de Preços &bull; SIAPE ${esc(agenteSiape)}
+    <h2 class="secao-titulo">Informações básicas</h2>
+    <div class="info-basica-wrap">
+      <div class="info-grid-4">
+        <div>
+          <div class="info-campo-label">Número da Pesquisa</div>
+          <div class="info-campo-valor">${esc(numeroPesquisa)}</div>
+        </div>
+        <div>
+          <div class="info-campo-label">UASG</div>
+          <div class="info-campo-valor">${esc(uasg)}</div>
+        </div>
+        <div>
+          <div class="info-campo-label">Status</div>
+          <div class="info-campo-valor">${esc(statusPesquisa)}</div>
+        </div>
+        <div>
+          <div class="info-campo-label">Editado por</div>
+          <div class="info-campo-valor">${esc(agenteNome.toUpperCase())}</div>
+        </div>
+      </div>
+
+      <div class="info-linha"><strong>Título:</strong> ${esc(tituloPesquisa)}</div>
+      <div class="info-linha"><strong>Observações:</strong> ${esc(observacoesTxt)}</div>
+
+      <div class="info-totais">
+        <div><strong>Total de itens cotados:</strong> ${totalItensCotados}</div>
+        <div><strong>Valor total da pesquisa de preços:</strong> ${esc(this._formatarMoeda4(totalPesquisado))}</div>
+      </div>
     </div>
-    <div class="sig">
-      <strong>Autoridade Competente / Direção do IAD</strong><br>
-      Aprovação (quando aplicável Art. 6º § 1º ou § 5º da IN 65/2021)
+    <hr class="regra-escura">
+
+    <h2 class="secao-titulo">Itens cotados</h2>
+    ${blocosItensHtml}
+
+    <div class="legenda-wrap">
+      <div class="legenda-titulo">Legenda:</div>
+      <div class="legenda-item">
+        <svg width="12" height="11" viewBox="0 0 14 13" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+          <path d="M7 0.5L13.5 12.2H0.5L7 0.5Z" fill="#1351B4"/>
+          <rect x="6.35" y="4.2" width="1.3" height="4.4" fill="#FFFFFF"/>
+          <rect x="6.35" y="9.5" width="1.3" height="1.3" fill="#FFFFFF"/>
+        </svg>
+        <span>Compra ou item com evento alteração de situação após homologação.</span>
+      </div>
+      <div class="legenda-item">
+        <span class="legenda-info-i">i</span>
+        <span>Compra ou item sofreu atualização após homologação.</span>
+      </div>
+    </div>
+
+    <hr class="regra-escura">
+
+    <div class="memoria-wrap">
+      <p>Memória de cálculo (Art.3º, inciso VII – IN SEGES/ME nº 65, de 7 de julho de 2021):</p>
+      <p>- Média: corresponde à soma dos valores das amostras que compõem a pesquisa, dividida pelo número de amostras que compõem a pesquisa.</p>
+      <p>- Mediana: medida de tendência central das amostras que compõem a pesquisa que corresponde ao valor central do conjunto de valores extraídos.</p>
+      <p>- Desvio Padrão: É a raiz quadrada da variância de X ou também conhecido como a raiz quadrada do valor médio entre (X-µ)², onde µ representa a média aritmética dos valores que compõem a pesquisa.</p>
+      <div class="formula-svg">
+        <svg width="150" height="42" viewBox="0 0 150 42" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fórmula do Desvio Padrão">
+          <text x="2" y="25" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="13" fill="#111111">D</text>
+          <text x="15" y="25" font-family="Georgia, 'Times New Roman', serif" font-size="13" fill="#111111">=</text>
+          <text x="28" y="13" font-family="Georgia, 'Times New Roman', serif" font-size="8.5" fill="#111111">2</text>
+          <path d="M27 24 L31 24 L35 37 L42 4 L120 4" fill="none" stroke="#111111" stroke-width="1.15" stroke-linejoin="round"/>
+          <text x="45" y="18" font-family="Georgia, 'Times New Roman', serif" font-size="14" fill="#111111">&#8721;</text>
+          <text x="55" y="10" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="8" fill="#111111">n</text>
+          <text x="54" y="21" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="8" fill="#111111">i=1</text>
+          <text x="67" y="17" font-family="Georgia, 'Times New Roman', serif" font-size="12" fill="#111111">(</text>
+          <text x="72" y="17" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="12" fill="#111111">x</text>
+          <text x="80" y="17" font-family="Georgia, 'Times New Roman', serif" font-size="12" fill="#111111">&minus;</text>
+          <text x="90" y="17" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="12" fill="#111111">&mu;</text>
+          <text x="98" y="17" font-family="Georgia, 'Times New Roman', serif" font-size="12" fill="#111111">)</text>
+          <text x="103" y="12" font-family="Georgia, 'Times New Roman', serif" font-size="8" fill="#111111">2</text>
+          <line x1="45" y1="24" x2="114" y2="24" stroke="#111111" stroke-width="1"/>
+          <text x="77" y="36" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="11.5" fill="#111111">n</text>
+        </svg>
+      </div>
+      <p>- Coeficiente de variação: É uma medida de dispersão calculada entre a divisão do desvio padrão e a média aritmética dos valores que compõem a pesquisa.</p>
+      <div class="formula-svg">
+        <svg width="70" height="32" viewBox="0 0 70 32" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Fórmula do Coeficiente de Variação">
+          <text x="2" y="20" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="12.5" fill="#111111">CV</text>
+          <text x="23" y="20" font-family="Georgia, 'Times New Roman', serif" font-size="12.5" fill="#111111">=</text>
+          <text x="38" y="13" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="11.5" fill="#111111">D</text>
+          <line x1="36" y1="16.5" x2="50" y2="16.5" stroke="#111111" stroke-width="1"/>
+          <text x="39" y="28" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-size="11.5" fill="#111111">&mu;</text>
+        </svg>
+      </div>
     </div>
   </div>
 </body>
